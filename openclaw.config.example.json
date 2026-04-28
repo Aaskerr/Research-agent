@@ -1,0 +1,40 @@
+{
+  "agents": {
+    "list": [
+      {
+        "id": "literature",
+        "name": "Literature Research Agent",
+        "skills": ["literature_research"],
+        "tools": {
+          "allow": [
+            "literature",
+            "literature_search",
+            "literature_summarize",
+            "literature_synthesize",
+            "literature_export",
+            "session_status"
+          ],
+          "deny": [
+            "exec",
+            "process",
+            "browser",
+            "write",
+            "edit",
+            "apply_patch"
+          ]
+        }
+      }
+    ]
+  },
+  "plugins": {
+    "entries": {
+      "literature": {
+        "enabled": true,
+        "config": {
+          "backendUrl": "http://127.0.0.1:8000"
+        }
+      }
+    }
+  }
+}
+

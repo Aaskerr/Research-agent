@@ -1,0 +1,14 @@
+{
+  "id": "literature",
+  "enabledByDefault": false,
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "backendUrl": {
+        "type": "string",
+        "default": "http://127.0.0.1:8000"
+      }
+    }
+  }
+}
