@@ -16,15 +16,14 @@ services:
       - "8070:8070"
 
   literature-backend:
-    image: python:3.13-slim
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: research-agent-literature-backend:dev
     working_dir: /app
     depends_on:
       - postgres
       - grobid
-    command: >
-      sh -c "pip install uv &&
-      UV_CACHE_DIR=/tmp/.uv-cache UV_PROJECT_ENVIRONMENT=/tmp/literature-venv uv sync &&
-      UV_CACHE_DIR=/tmp/.uv-cache UV_PROJECT_ENVIRONMENT=/tmp/literature-venv uv run uvicorn literature_backend.main:app --host 0.0.0.0 --port 8000"
     ports:
       - "8000:8000"
     environment:
@@ -39,11 +38,24 @@ services:
       UNPAYWALL_EMAIL: ""
     volumes:
       - .:/app
+      - backend-uv-cache:/tmp/.uv-cache
+      - backend-venv:/opt/literature-venv
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 6
+      start_period: 60s
 
   openclaw-gateway:
     build:
       context: .
       dockerfile: Dockerfile.openclaw
+    image: research-agent-openclaw-gateway:2026.4.23-slim
+    init: true
+    user: "0:0"
     depends_on:
       - literature-backend
     ports:
@@ -51,18 +63,66 @@ services:
     env_file:
       - ./.openclaw-docker/.env
     environment:
-      OPENCLAW_CONFIG_DIR: /root/.openclaw
+      HOME: /home/node
+      USER: node
+      OPENCLAW_STATE_DIR: /home/node/.openclaw
+      OPENCLAW_CONFIG_PATH: /home/node/.openclaw/openclaw.json
     volumes:
-      - ./.openclaw-docker:/root/.openclaw
+      - ./.openclaw-docker:/home/node/.openclaw
+      - openclaw-plugin-runtime-deps:/home/node/.openclaw/plugin-runtime-deps
+      - openclaw-plugins:/home/node/.openclaw/plugins
+      - openclaw-tasks:/home/node/.openclaw/tasks
     command: >
-      sh -lc "node /root/.openclaw/render-config.mjs &&
-      mkdir -p /root/.openclaw/extensions &&
-      rm -rf /root/.openclaw/extensions/literature &&
-      cp -R /opt/openclaw-literature-plugin /root/.openclaw/extensions/literature &&
-      chmod -R u=rwX,go=rX /root/.openclaw/extensions/literature &&
-      chmod 755 /root/.openclaw/extensions/literature/dist/index.js &&
-      openclaw plugins registry --refresh &&
-      openclaw gateway run --allow-unconfigured --verbose"
+      sh -lc "export HOME=/home/node USER=node &&
+      chown node:node /home/node/.openclaw &&
+      chmod 700 /home/node/.openclaw &&
+      chown node:node /home/node/.openclaw/.env /home/node/.openclaw/openclaw.template.json /home/node/.openclaw/render-config.mjs 2>/dev/null || true &&
+      find /home/node/.openclaw -maxdepth 1 -type f -exec chmod 600 {} + &&
+      install -d -o node -g node -m 700 /home/node/.openclaw/plugin-runtime-deps /home/node/.openclaw/plugins /home/node/.openclaw/tasks &&
+      setpriv --reuid=1000 --regid=1000 --clear-groups node /home/node/.openclaw/render-config.mjs &&
+      install -d -o node -g node -m 700 /home/node/.openclaw/extensions &&
+      rm -rf /home/node/.openclaw/plugin-runtime-deps/*/.openclaw-runtime-mirror.lock &&
+      setpriv --reuid=1000 --regid=1000 --clear-groups sh -lc 'rm -rf /home/node/.openclaw/extensions/literature && cp -R /opt/openclaw-literature-plugin /home/node/.openclaw/extensions/literature' &&
+      exec setpriv --reuid=1000 --regid=1000 --clear-groups node /app/openclaw.mjs gateway --allow-unconfigured --bind lan --port 18789 --verbose"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "const c=new AbortController(); setTimeout(()=>c.abort(),7000); fetch('http://127.0.0.1:18789/healthz',{signal:c.signal}).then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 180s
+      timeout: 10s
+      retries: 6
+      start_period: 20m
+      start_interval: 180s
+
+  openclaw-cli:
+    image: research-agent-openclaw-gateway:2026.4.23-slim
+    profiles:
+      - cli
+    depends_on:
+      - openclaw-gateway
+    network_mode: service:openclaw-gateway
+    env_file:
+      - ./.openclaw-docker/.env
+    environment:
+      HOME: /home/node
+      USER: node
+      OPENCLAW_STATE_DIR: /home/node/.openclaw
+      OPENCLAW_CONFIG_PATH: /home/node/.openclaw/openclaw.json
+    volumes:
+      - ./.openclaw-docker:/home/node/.openclaw
+      - openclaw-plugin-runtime-deps:/home/node/.openclaw/plugin-runtime-deps
+      - openclaw-plugins:/home/node/.openclaw/plugins
+      - openclaw-tasks:/home/node/.openclaw/tasks
+    entrypoint:
+      - node
+      - /app/openclaw.mjs
+    command:
+      - --help
 
 volumes:
+  backend-uv-cache:
+  backend-venv:
+  openclaw-plugin-runtime-deps:
+  openclaw-plugins:
+  openclaw-tasks:
   postgres-data:

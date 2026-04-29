@@ -1,0 +1,10 @@
+FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+
+WORKDIR /app
+
+ENV UV_CACHE_DIR=/tmp/.uv-cache \
+    UV_PROJECT_ENVIRONMENT=/opt/literature-venv \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
+
+CMD ["sh", "-lc", "uv sync --frozen && uv run uvicorn literature_backend.main:app --host 0.0.0.0 --port 8000"]

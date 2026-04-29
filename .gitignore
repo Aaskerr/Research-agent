@@ -11,9 +11,10 @@ pytest-cache-files*/
 exports/
 dist/
 node_modules/
-.openclaw-docker/
+.openclaw-docker
 .vscode/
 .codex/
 *.log
 apikey_config.yaml
 TEST_REPORT.md
+TEST_REPORTS/

@@ -57,7 +57,82 @@ Then call `/v1/search` with `"sources":["demo"]`.
 
 ## Connect the Backend to OpenClaw
 
-If you do not have any running OpenClaw instance yet, use the flow below.
+The recommended Docker setup uses the official OpenClaw image as the gateway base image and stores container state in `.openclaw-docker/`.
+
+### Docker Gateway Setup
+
+This setup follows the official Docker installation guide:
+
+- https://docs.openclaw.ai/zh-CN/install/docker
+
+This repository builds `openclaw-gateway` from the official image you already pulled:
+
+```text
+ghcr.io/openclaw/openclaw:2026.4.26-slim@sha256:2e32f4f2e4f653f12d5dc6e5c93cc71e60f49d1dfaf061b18e53c3e61a38fb48
+```
+
+The derived image only adds this repository's `openclaw-literature-plugin` and its production dependencies. OpenClaw's official image runs as `node` and expects state under `/home/node/.openclaw`, so the compose file mounts the host config directory there:
+
+```text
+host:      ./.openclaw-docker
+container: /home/node/.openclaw
+```
+
+Large OpenClaw runtime directories are mounted as Docker named volumes instead of Windows bind mounts:
+
+- `openclaw-plugin-runtime-deps`
+- `openclaw-plugins`
+- `openclaw-tasks`
+
+This avoids slow recursive file operations and large `node_modules` trees under `.openclaw-docker/`.
+
+Before starting Docker, set the secrets in `.openclaw-docker/.env`:
+
+```dotenv
+PACKY_API_KEY=...
+OPENCLAW_GATEWAY_TOKEN=...
+```
+
+Avoid pasting `docker compose config` output into logs or issues, because Compose expands `env_file` values and may print secrets.
+
+Then start the stack:
+
+```powershell
+docker compose up -d --build
+```
+
+Useful checks:
+
+```powershell
+docker compose ps -a
+docker compose logs -f openclaw-gateway
+Invoke-WebRequest -UseBasicParsing http://127.0.0.1:18789/healthz
+Invoke-WebRequest -UseBasicParsing http://127.0.0.1:18789/readyz
+docker compose run --rm --no-deps openclaw-cli gateway status
+docker compose run --rm --no-deps openclaw-cli plugins list
+```
+
+On the first OpenClaw start, the official image may install sidecar/runtime dependencies into `openclaw-plugin-runtime-deps`. This can take several minutes on a slow network. Later starts reuse the named volume and should be faster.
+
+The dashboard is exposed at:
+
+```text
+http://127.0.0.1:18789/
+```
+
+Inside Docker, the plugin connects to the backend at:
+
+```text
+http://literature-backend:8000
+```
+
+The config template lives at `.openclaw-docker/openclaw.template.json`. `render-config.mjs` renders it to `.openclaw-docker/openclaw.json` when the gateway container starts.
+
+The backend container is built from `Dockerfile.backend`, which uses a uv-based Python image and keeps uv's cache plus the virtual environment in Docker volumes. If pulling `ghcr.io/astral-sh/uv:python3.13-bookworm-slim` fails with `unexpected EOF` or a timeout, retry the pull/start command after the network stabilizes.
+
+### Local Non-Docker Setup
+
+If you do not have any local OpenClaw instance yet and do not want Docker, use the flow below.
 
 ### 1. Install OpenClaw
 
@@ -219,13 +294,15 @@ OpenClaw dashboard     -> http://127.0.0.1:18789/
 
 The plugin skeleton lives in `openclaw-literature-plugin/`.
 
-Use `openclaw.config.example.json` as the starting point for a restricted literature agent configuration. The plugin expects the backend at `LITERATURE_BACKEND_URL`, defaulting to `http://127.0.0.1:8000`.
+Use `openclaw.config.example.json` as the starting point for a restricted literature agent configuration. In Docker, the plugin backend URL is configured through `.openclaw-docker/openclaw.template.json`; for local OpenClaw, point it at `http://127.0.0.1:8000`.
 
 The plugin currently exposes:
 
 - `literature_search`
 - `literature_summarize`
 - `literature_synthesize`
+- `literature_ingest_fulltext`
+- `literature_rag_query`
 - `literature_export`
 
 ## Project Documents
