@@ -5,6 +5,7 @@ description = "OpenClaw-based literature research agent backend and plugin scaff
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+  "celery[redis]>=5.4.0",
   "fastapi>=0.115.0",
   "httpx>=0.28.0",
   "psycopg[binary]>=3.2.0",

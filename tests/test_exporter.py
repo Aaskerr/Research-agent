@@ -42,3 +42,23 @@ def test_exporter_outputs_bibtex_from_run() -> None:
     assert "@article" in response.content
     assert "10.1000/agent" in response.content
 
+
+def test_exporter_outputs_zotero_json() -> None:
+    repository = InMemoryRepository()
+    paper = Paper(
+        id="paper_2",
+        title="A Zotero Export",
+        authors=[Author(name="Bob Wang")],
+        year=2025,
+        venue="Open Review",
+        doi="10.1000/zotero",
+        source="test",
+    )
+    repository.save_paper(paper)
+    summarizer = SummarizerService(repository)
+    exporter = ExportService(repository, SynthesisService(repository, summarizer))
+
+    response = exporter.export(ExportRequest(paper_ids=["paper_2"], format="zotero_json"))
+
+    assert '"itemType": "journalArticle"' in response.content
+    assert '"DOI": "10.1000/zotero"' in response.content

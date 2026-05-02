@@ -9,6 +9,8 @@ from literature_backend.schemas.fulltext import (
     FullTextResponse,
     IngestFullTextRequest,
     IngestFullTextResponse,
+    IngestPdfRequest,
+    IngestPdfResponse,
 )
 from literature_backend.services.fulltext import FullTextService
 
@@ -25,6 +27,14 @@ async def ingest_fulltext(
         return service.ingest(request)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/ingest-pdf", response_model=IngestPdfResponse)
+async def ingest_pdf(
+    request: IngestPdfRequest,
+    service: FullTextServiceDep,
+) -> IngestPdfResponse:
+    return service.ingest_pdf_batch(request)
 
 
 @router.get("/fulltext/{paper_id}", response_model=FullTextResponse)

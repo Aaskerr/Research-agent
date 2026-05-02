@@ -6,8 +6,10 @@ from contextlib import contextmanager
 
 from literature_backend.schemas.fulltext import FullTextDocument, TextChunk
 from literature_backend.schemas.paper import Paper
+from literature_backend.schemas.project import ProjectRecord
 from literature_backend.schemas.search import SearchResponse
 from literature_backend.schemas.summary import PaperSummary
+from literature_backend.schemas.tracking import TrackingSubscription
 from literature_backend.services.repositories.base import LiteratureRepository
 
 try:  # pragma: no cover - exercised only when optional dependency is installed.
@@ -58,6 +60,18 @@ class PostgresRepository(LiteratureRepository):
             f"""
             CREATE TABLE IF NOT EXISTS {self.schema}.summaries (
               paper_id TEXT PRIMARY KEY,
+              payload JSONB NOT NULL
+            )
+            """,
+            f"""
+            CREATE TABLE IF NOT EXISTS {self.schema}.projects (
+              project_id TEXT PRIMARY KEY,
+              payload JSONB NOT NULL
+            )
+            """,
+            f"""
+            CREATE TABLE IF NOT EXISTS {self.schema}.tracking_subscriptions (
+              subscription_id TEXT PRIMARY KEY,
               payload JSONB NOT NULL
             )
             """,
@@ -122,6 +136,11 @@ class PostgresRepository(LiteratureRepository):
             (paper_id,),
         )
         return Paper.model_validate(payload) if payload else None
+
+    def save_paper(self, paper: Paper) -> None:
+        with self._connection() as connection:
+            with connection.cursor() as cursor:
+                self._save_paper(cursor, paper)
 
     def get_papers(self, paper_ids: list[str]) -> tuple[list[Paper], list[str]]:
         papers: list[Paper] = []
@@ -266,6 +285,57 @@ class PostgresRepository(LiteratureRepository):
             results.append((chunk, float(score)))
         return results
 
+    def save_project(self, project: ProjectRecord) -> None:
+        self._save_payload(
+            f"""
+            INSERT INTO {self.schema}.projects (project_id, payload)
+            VALUES (%s, %s::jsonb)
+            ON CONFLICT (project_id) DO UPDATE SET payload = EXCLUDED.payload
+            """,
+            project.id,
+            project.model_dump(mode="json"),
+        )
+
+    def get_project(self, project_id: str) -> ProjectRecord | None:
+        payload = self._fetch_payload(
+            f"SELECT payload FROM {self.schema}.projects WHERE project_id = %s",
+            (project_id,),
+        )
+        return ProjectRecord.model_validate(payload) if payload else None
+
+    def save_tracking_subscription(self, subscription: TrackingSubscription) -> None:
+        self._save_payload(
+            f"""
+            INSERT INTO {self.schema}.tracking_subscriptions (subscription_id, payload)
+            VALUES (%s, %s::jsonb)
+            ON CONFLICT (subscription_id) DO UPDATE SET payload = EXCLUDED.payload
+            """,
+            subscription.id,
+            subscription.model_dump(mode="json"),
+        )
+
+    def get_tracking_subscription(self, subscription_id: str) -> TrackingSubscription | None:
+        payload = self._fetch_payload(
+            f"""
+            SELECT payload
+            FROM {self.schema}.tracking_subscriptions
+            WHERE subscription_id = %s
+            """,
+            (subscription_id,),
+        )
+        return TrackingSubscription.model_validate(payload) if payload else None
+
+    def list_tracking_subscriptions(self, active_only: bool = False) -> list[TrackingSubscription]:
+        statement = f"SELECT payload FROM {self.schema}.tracking_subscriptions"
+        parameters: tuple[object, ...] = ()
+        if active_only:
+            statement += " WHERE (payload->>'active')::boolean = true"
+        with self._connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(statement, parameters)
+                rows = cursor.fetchall()
+        return [TrackingSubscription.model_validate(row[0]) for row in rows]
+
     def _save_paper(self, cursor: psycopg.Cursor, paper: Paper) -> None:
         cursor.execute(
             f"""
@@ -290,6 +360,7 @@ class PostgresRepository(LiteratureRepository):
                 cursor.execute(statement, parameters)
                 row = cursor.fetchone()
         return row[0] if row else None
+
 
 def _vector_literal(values: list[float]) -> str:
     if not values:

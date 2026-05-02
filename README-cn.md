@@ -1,63 +1,80 @@
 # Research Agent 使用说明
 
-这是一个基于 OpenClaw 的智能文献检索 Agent 的 MVP 实现。
+这是一个基于 OpenClaw 的智能文献检索 Agent 项目。
 
-当前实现重点放在两个部分：
+当前仓库已经不只是最初的 MVP 骨架，而是包含了以下核心能力：
 
-- 一个尽量模块化、便于维护的 FastAPI 后端。
-- 一个较薄的 OpenClaw 插件层，用于把后端能力暴露成 `literature_*` 工具。
+- 模块化 FastAPI 后端
+- 文献检索、规划、去重、排序
+- 元数据增强
+- 摘要、综述、导出
+- 全文 ingest、embedding、RAG
+- OpenClaw 插件与 `literature_*` 工具
+- PostgreSQL、GROBID、Redis、Celery、Docker Compose 基础接线
 
-当前能力包括：
+## 一、如何启动当前项目
 
-- FastAPI 后端：检索、去重、排序、摘要、综述、导出。
-- 模块化文献源客户端：OpenAlex、Semantic Scholar、arXiv。
-- MVP 阶段的内存仓库。
-- OpenClaw 插件骨架。
-- 使用 `uv` 进行 Python 环境与依赖管理。
+目前有三种实际可用的启动方式：
 
-## 一、单独启动后端
+1. 只启动后端
+2. 启动“本机后端 + 本机 OpenClaw”
+3. 启动 Docker 全栈：backend、PostgreSQL、GROBID、Redis、Celery、OpenClaw
 
-### 1. 创建虚拟环境并安装依赖
+如果你现在主要想开发或测试后端 API，建议先用方式 1。
+如果你想验证 OpenClaw 工具调用，再使用方式 2 或方式 3。
+
+## 二、方式 1：只启动后端
+
+### 1. 创建或刷新本地 Python 环境
+
+本项目使用 `uv`，不是 Conda。
 
 ```powershell
-$env:UV_CACHE_DIR='.uv-cache'
+$env:UV_CACHE_DIR='.uv-cache2'
 uv venv
 uv sync
 ```
 
-如果 Windows 权限阻止写入 `.uv-cache`，可以改用另一个位于项目目录内的缓存路径：
+如果 `.uv-cache2` 已经存在，可以直接复用。
+
+### 2. 启动 FastAPI 后端
 
 ```powershell
 $env:UV_CACHE_DIR='.uv-cache2'
-uv sync
+uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-### 2. 启动后端
-
-```powershell
-$env:UV_CACHE_DIR='.uv-cache2'
-uv run uvicorn literature_backend.main:app --reload --port 8000
-```
-
-启动成功后，后端默认地址为：
+后端地址：
 
 ```text
 http://127.0.0.1:8000
 ```
 
-### 3. 验证后端是否可用
+### 3. 检查后端健康状态
 
 ```powershell
 Invoke-RestMethod -Uri http://127.0.0.1:8000/health
 ```
 
-你应该看到类似结果：
+期望结果：
 
 ```json
 {"status":"ok"}
 ```
 
-### 4. 直接调用一次检索接口
+### 4. 直接调用几个基础 API
+
+先调用检索计划接口：
+
+```powershell
+Invoke-RestMethod `
+  -Method Post `
+  -Uri http://127.0.0.1:8000/v1/plan `
+  -ContentType 'application/json; charset=utf-8' `
+  -Body '{"query":"Find recent multi-agent RAG papers for medical question answering","limit":10}'
+```
+
+再调用检索接口：
 
 ```powershell
 Invoke-RestMethod `
@@ -69,114 +86,37 @@ Invoke-RestMethod `
 
 ### 5. 离线 smoke test
 
-如果你当前不想直接访问真实学术 API，可以启用项目内置的 demo source：
+如果你现在不想访问真实学术 API，可以启用项目内置的 demo source：
 
 ```powershell
 $env:APP_ENABLE_DEMO_SOURCE='true'
+$env:CELERY_TASK_ALWAYS_EAGER='true'
 $env:UV_CACHE_DIR='.uv-cache2'
-uv run uvicorn literature_backend.main:app --reload --port 8000
+uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-然后把搜索请求中的 `sources` 改成：
+然后可以测试：
 
-```json
-["demo"]
-```
+- `/v1/search`，并把 `sources` 设为 `["demo"]`
+- `/v1/enrich`
+- `/v1/ingest-pdf`
+- `/v1/projects`
+- `/v1/tracking`
 
-## 二、推荐的 Docker OpenClaw 启动方式
+注意：
 
-当前仓库推荐优先使用 Docker 方式启动 OpenClaw Gateway。这个方式遵循 OpenClaw 官方 Docker 文档：
+- `CELERY_TASK_ALWAYS_EAGER='true'` 会让 tracking 任务在当前进程内直接执行，不依赖 Redis。
+- 这是当前在 Windows 上做后端开发最省心的路径。
 
-- https://docs.openclaw.ai/zh-CN/install/docker
+## 三、方式 2：本机 OpenClaw + 本机后端
 
-本仓库基于你已经拉取的官方镜像：
+如果你想在本机直接运行 OpenClaw，而不是放到 Docker 里，可以用这个方式。
 
-```text
-ghcr.io/openclaw/openclaw:2026.4.26-slim@sha256:2e32f4f2e4f653f12d5dc6e5c93cc71e60f49d1dfaf061b18e53c3e61a38fb48
-```
+### 1. 先启动后端
 
-本仓库的 `Dockerfile.openclaw` 只在官方镜像上额外加入 `openclaw-literature-plugin` 和插件生产依赖。官方镜像默认以 `node` 用户运行，并使用 `/home/node/.openclaw` 作为状态目录，因此 compose 会把配置目录挂载到这个路径。
+直接使用“方式 1”中的命令。
 
-容器中的 OpenClaw 配置目录为：
-
-```text
-宿主机:   ./.openclaw-docker
-容器内:   /home/node/.openclaw
-```
-
-较大的 OpenClaw 运行时目录会使用 Docker named volume，而不是直接放在 Windows bind mount 里：
-
-- `openclaw-plugin-runtime-deps`
-- `openclaw-plugins`
-- `openclaw-tasks`
-
-这样可以避免 OpenClaw 首次安装 sidecar/runtime 依赖时，在 `.openclaw-docker/` 下生成大量 `node_modules` 文件导致启动非常慢。
-
-启动前先确认 `.openclaw-docker/.env` 中已经写入：
-
-```dotenv
-PACKY_API_KEY=...
-OPENCLAW_GATEWAY_TOKEN=...
-```
-
-不要把 `docker compose config` 的完整输出直接贴到日志或 issue 中，因为 Compose 会展开 `env_file`，可能把密钥明文打印出来。
-
-然后启动完整栈：
-
-```powershell
-docker compose up -d --build
-```
-
-常用检查命令：
-
-```powershell
-docker compose ps -a
-docker compose logs -f openclaw-gateway
-Invoke-WebRequest -UseBasicParsing http://127.0.0.1:18789/healthz
-Invoke-WebRequest -UseBasicParsing http://127.0.0.1:18789/readyz
-docker compose run --rm --no-deps openclaw-cli gateway status
-docker compose run --rm --no-deps openclaw-cli plugins list
-```
-
-OpenClaw 官方镜像首次启动时，可能会向 `openclaw-plugin-runtime-deps` 安装 sidecar/runtime 依赖。如果网络较慢，这一步可能持续数分钟；后续启动会复用 named volume，通常会快很多。
-
-Dashboard 地址：
-
-```text
-http://127.0.0.1:18789/
-```
-
-在 Docker 网络中，插件访问后端使用：
-
-```text
-http://literature-backend:8000
-```
-
-OpenClaw 配置模板位于：
-
-```text
-.openclaw-docker/openclaw.template.json
-```
-
-Gateway 容器启动时会运行 `render-config.mjs`，把模板渲染为 `.openclaw-docker/openclaw.json`。
-
-后端容器现在由 `Dockerfile.backend` 构建，基础镜像为带 uv 的 Python 镜像，并使用 Docker volume 保存 uv cache 和虚拟环境。如果拉取 `ghcr.io/astral-sh/uv:python3.13-bookworm-slim` 时遇到 `unexpected EOF` 或超时，通常是网络传输中断，等待网络稳定后重试 `docker compose up -d --build` 即可。
-
-## 三、如果你想使用本机 OpenClaw，应该怎么做
-
-如果你当前没有正在运行中的 OpenClaw，推荐按下面的顺序来：
-
-```text
-先启动本项目后端
-再安装 OpenClaw
-再启动本地 Gateway
-再安装本仓库的本地插件
-最后打开 Dashboard 验证工具调用
-```
-
-## 四、安装 OpenClaw
-
-根据当前 OpenClaw 官方文档，可以使用官方安装脚本，也可以在你已安装 Node 的情况下直接使用 npm 全局安装。
+### 2. 安装 OpenClaw
 
 如果你已经自己管理 Node：
 
@@ -185,7 +125,7 @@ npm install -g openclaw@latest
 openclaw --version
 ```
 
-如果你想使用官方 Windows PowerShell 安装方式：
+或者使用官方 PowerShell 安装脚本：
 
 ```powershell
 iwr -useb https://openclaw.ai/install.ps1 | iex
@@ -194,74 +134,62 @@ iwr -useb https://openclaw.ai/install.ps1 | iex
 官方文档：
 
 - 安装说明：https://docs.openclaw.ai/install
-- 首页快速开始：https://docs.openclaw.ai/
+- 快速开始：https://docs.openclaw.ai/
 
-## 五、初始化本地 OpenClaw Gateway
-
-最简单的是先跑一个本地 Gateway：
+### 3. 初始化本地 Gateway
 
 ```powershell
 openclaw onboard --mode local
 ```
 
-如果你想让 OpenClaw 安装并管理后台服务：
+如果你想让 OpenClaw 管理后台服务：
 
 ```powershell
 openclaw onboard --install-daemon
 ```
 
-一些常用检查命令：
+常用检查命令：
 
 ```powershell
 openclaw doctor
 openclaw gateway status
 ```
 
-根据当前 OpenClaw 文档，本地 dashboard 默认地址通常是：
+### 4. 安装本仓库的插件
 
-```text
-http://127.0.0.1:18789/
-```
-
-## 六、把本仓库的插件安装到 OpenClaw
-
-在本仓库根目录运行：
+在仓库根目录执行：
 
 ```powershell
 openclaw plugins install .\openclaw-literature-plugin
 ```
 
-安装后重启 Gateway：
+重启 Gateway：
 
 ```powershell
 openclaw gateway restart
 ```
 
-如果你不是以后台服务方式运行 Gateway，而是在前台直接运行，可以直接重新启动：
+如果你是在前台运行 Gateway：
 
 ```powershell
 openclaw gateway
 ```
 
-官方文档：
+### 5. 配置 OpenClaw 指向本地后端
 
-- 插件系统：https://docs.openclaw.ai/plugins
-
-## 七、配置 OpenClaw 连接本项目后端
-
-OpenClaw 默认读取配置文件：
+OpenClaw 默认从这里读配置：
 
 ```text
 ~/.openclaw/openclaw.json
 ```
 
-本仓库已经提供了一个可参考的配置模板：
+本仓库提供了一个起步模板：
 
 ```text
 openclaw.config.example.json
 ```
 
-至少要保证配置中启用了 `literature` 插件，并把它指向本地后端：
+至少要保证插件启用，并指向：
 
 ```json
 {
@@ -278,71 +206,257 @@ openclaw.config.example.json
 }
 ```
 
-如果 OpenClaw 和后端都运行在同一台机器上，通常默认的 `http://127.0.0.1:8000` 就够用了。
+### 6. 分别启动两边
 
-## 八、同时启动后端和 OpenClaw
-
-### 终端 1：启动后端
+终端 1：后端
 
 ```powershell
 $env:UV_CACHE_DIR='.uv-cache2'
-uv run uvicorn literature_backend.main:app --reload --port 8000
+uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-### 终端 2：启动 OpenClaw Gateway
+终端 2：OpenClaw Gateway
 
 ```powershell
 openclaw gateway
 ```
 
-### 终端 3：打开 Dashboard
+终端 3：Dashboard
 
 ```powershell
 openclaw dashboard
 ```
 
-## 九、如何确认 OpenClaw 已经成功连到后端
+### 7. 验证工具连接
 
-先确认后端健康检查可用：
+先确认后端健康检查：
 
 ```powershell
 Invoke-RestMethod -Uri http://127.0.0.1:8000/health
 ```
 
-然后在 OpenClaw Dashboard 里发送一条测试消息，例如：
+然后在 OpenClaw Dashboard 中发送类似请求：
 
 ```text
 Find papers from 2021 to 2026 about multi-agent RAG for medical question answering, then export the results as Markdown.
 ```
 
-如果连接正常，OpenClaw 应该会调用这些工具：
+如果插件正常加载，OpenClaw 至少应该能够调用：
 
+- `literature_plan`
 - `literature_search`
 - `literature_export`
 
-当前插件中已实现的工具有：
+注意：
 
+- 本机非 Docker 路径更容易隔离问题，适合先验证 backend 和 plugin 是否连通。
+- 如果你只想确认后端逻辑，请先直接调用 HTTP API，不要一开始就把问题扩大到 OpenClaw。
+
+## 四、方式 3：启动 Docker 全栈
+
+如果你想把 PostgreSQL、pgvector 路径、Redis、Celery、OpenClaw Gateway 都一起带起来，推荐使用这个方式。
+
+### Docker Gateway 说明
+
+这个方式遵循 OpenClaw 官方 Docker 文档：
+
+- https://docs.openclaw.ai/zh-CN/install/docker
+
+当前仓库 `Dockerfile.openclaw` 使用的基础镜像 digest 是：
+
+```text
+ghcr.io/openclaw/openclaw@sha256:1e6e1b562bbaa4816005f7a379fe2f5bc894289a08c0631f64263d705b81d809
+```
+
+派生镜像只额外加入：
+
+- `openclaw-literature-plugin`
+- 插件生产依赖
+
+官方镜像默认使用 `node` 用户，并将状态目录放在：
+
+```text
+/home/node/.openclaw
+```
+
+因此 Compose 会把宿主机目录挂载到：
+
+```text
+宿主机:   ./.openclaw-docker
+容器内:   /home/node/.openclaw
+```
+
+大一些的 OpenClaw 运行时目录使用 Docker named volume，而不是 Windows bind mount：
+
+- `openclaw-plugin-runtime-deps`
+- `openclaw-plugins`
+- `openclaw-tasks`
+
+这样可以避免 Windows 下大量小文件导致的启动慢问题。
+
+### 1. 启动前先配置密钥
+
+确认 `.openclaw-docker/.env` 中至少有：
+
+```dotenv
+PACKY_API_KEY=...
+OPENCLAW_GATEWAY_TOKEN=...
+```
+
+如果你希望真实使用元数据增强或 Zotero，同样建议检查：
+
+- `.env.example`
+- `docker-compose.yml`
+
+相关可选变量包括：
+
+- `SEMANTIC_SCHOLAR_API_KEY`
+- `UNPAYWALL_EMAIL`
+- `CROSSREF_MAILTO`
+- `NCBI_API_KEY`
+- `ZOTERO_API_KEY`
+- `ZOTERO_LIBRARY_ID`
+- `ZOTERO_LIBRARY_TYPE`
+
+不要把 `docker compose config` 的完整输出贴到日志或 issue 中，因为它会展开 `env_file`，有泄露密钥的风险。
+
+### 2. 启动完整栈
+
+```powershell
+docker compose up -d --build
+```
+
+当前会拉起：
+
+- `postgres`
+- `grobid`
+- `redis`
+- `literature-backend`
+- `celery-worker`
+- `celery-beat`
+- `openclaw-gateway`
+
+### 3. 检查服务状态
+
+```powershell
+docker compose ps -a
+docker compose logs -f literature-backend
+docker compose logs -f openclaw-gateway
+```
+
+### 4. 检查 backend 和 worker 侧
+
+后端健康检查：
+
+```powershell
+Invoke-RestMethod -Uri http://127.0.0.1:8000/health
+```
+
+也可以做几次 API smoke test：
+
+```powershell
+Invoke-RestMethod `
+  -Method Post `
+  -Uri http://127.0.0.1:8000/v1/plan `
+  -ContentType 'application/json; charset=utf-8' `
+  -Body '{"query":"medical rag","limit":5}'
+```
+
+```powershell
+Invoke-RestMethod `
+  -Method Post `
+  -Uri http://127.0.0.1:8000/v1/search `
+  -ContentType 'application/json; charset=utf-8' `
+  -Body '{"query":"medical rag","sources":["demo"],"limit":1}'
+```
+
+### 5. 检查 OpenClaw 侧
+
+```powershell
+Invoke-WebRequest -UseBasicParsing http://127.0.0.1:18789/healthz
+Invoke-WebRequest -UseBasicParsing http://127.0.0.1:18789/readyz
+docker compose run --rm --no-deps openclaw-cli gateway status
+docker compose run --rm --no-deps openclaw-cli plugins list
+```
+
+OpenClaw 官方镜像第一次启动时，可能会在 `openclaw-plugin-runtime-deps` 里安装 sidecar/runtime 依赖。如果网络较慢，这一步可能需要几分钟；后续启动通常会快很多。
+
+Dashboard 地址：
+
+```text
+http://127.0.0.1:18789/
+```
+
+在 Docker 网络中，插件访问后端使用：
+
+```text
+http://literature-backend:8000
+```
+
+配置模板位于：
+
+```text
+.openclaw-docker/openclaw.template.json
+```
+
+Gateway 容器启动时会运行 `render-config.mjs`，把模板渲染为 `.openclaw-docker/openclaw.json`。
+
+后端容器由 `Dockerfile.backend` 构建，基础镜像为 uv Python 镜像，并通过 Docker volume 保存 uv cache 和虚拟环境。
+
+## 五、通用注意事项
+
+- 使用 `uv`，不要使用 Conda。
+- 在 Windows 上建议优先使用项目内本地缓存目录，例如 `.uv-cache2`。
+- 如果你只想先验证后端逻辑，设置 `APP_ENABLE_DEMO_SOURCE='true'`，并让搜索请求使用 `"sources":["demo"]`。
+- `POST /v1/fulltext/ingest` 和 `POST /v1/ingest-pdf` 会同时保留：
+  - `/v1/ingest-pdf` 是为了与 `PROJECT.md` 对齐
+  - `/v1/fulltext/ingest` 更适合直接传原文或自定义 PDF URL
+- Docker 栈现在包含 Redis 和 Celery，但当前最稳定的仍然是 backend API 本身。
+- OpenClaw Docker 首次启动可能会在 sidecar/runtime 初始化阶段耗时较久。
+- 当前已知问题是：即使 backend 正常，OpenClaw Gateway 仍有可能在 `starting channels and sidecars...` 阶段不稳定。
+- 如果拉取 `ghcr.io/astral-sh/uv:python3.13-bookworm-slim` 或 OpenClaw 基础镜像时出现 `unexpected EOF` 或超时，通常是网络问题，等待稳定后重试即可。
+
+## 六、快速核对清单
+
+启动后，最小健康信号应当包括：
+
+- Backend：
+  - `GET /health -> 200`
+- 本机或 Docker OpenClaw：
+  - `plugins list` 中能看到 `literature`
+  - `gateway status` 能探测到 Gateway
+- 可选 API 检查：
+  - `POST /v1/plan`
+  - `POST /v1/search`
+  - `POST /v1/enrich`
+  - `POST /v1/ingest-pdf`
+  - `POST /v1/export`
+
+## 七、当前插件暴露的工具
+
+插件目录位于：
+
+```text
+openclaw-literature-plugin/
+```
+
+当前插件暴露：
+
+- `literature_plan`
 - `literature_search`
+- `literature_enrich`
+- `literature_ingest_pdf`
 - `literature_summarize`
 - `literature_synthesize`
 - `literature_ingest_fulltext`
 - `literature_rag_query`
 - `literature_export`
 
-## 十、本地开发时最简单的连接方式
+本地 OpenClaw 运行时，可使用 `openclaw.config.example.json` 作为受限 agent 配置模板。
+Docker 运行时，插件后端地址通过 `.openclaw-docker/openclaw.template.json` 配置。
 
-推荐直接采用下面这组本地地址：
+## 八、相关项目文档
 
-```text
-本项目后端         -> http://127.0.0.1:8000
-OpenClaw Gateway  -> http://127.0.0.1:18789
-OpenClaw Dashboard -> http://127.0.0.1:18789/
-```
-
-这也是当前最容易排查问题的方式。
-
-## 十一、相关项目文档
-
-- `PROJECT.md`：项目完整方案。
-- `PROCESS.md`：当前实现进度、已完成和未完成功能。
-- `README.md`：英文说明。
+- `PROJECT.md`：项目完整方案
+- `PROCESS.md`：当前实现进度、已完成与未完成内容
+- `README.md`：英文版说明

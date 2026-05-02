@@ -840,3 +840,117 @@ timeout
 ### 本轮新增文档
 
 - [2026-04-29_19-39-04.md](D:/Project/Research-agent/TEST_REPORTS/2026-04-29_19-39-04.md)
+
+## 2026-05-02 `PROJECT.md` 对齐补完更新
+
+今天根据 [NOW.md](D:/Project/Research-agent/NOW.md) 中的缺口清单，继续补完了原“未实现部分”的 1 到 5 项，并同步纠正了一批已经实现但 API 命名与 [PROJECT.md](D:/Project/Research-agent/PROJECT.md) 不一致的地方。
+
+### 本轮已完成
+
+- [backend] 新增与 `PROJECT.md` 对齐的 API：
+  - `POST /v1/plan`
+  - `POST /v1/enrich`
+  - `POST /v1/ingest-pdf`
+- [plugin] 新增与后端对应的 OpenClaw 工具：
+  - `literature_plan`
+  - `literature_enrich`
+  - `literature_ingest_pdf`
+- [backend] 新增 metadata / source client：
+  - `CrossrefClient`
+  - `PubMedClient`
+  - `EuropePmcClient`
+  - `UnpaywallClient`
+  - `ZoteroClient`
+- [backend] 新增 `EnrichmentService`，支持用 Crossref / PubMed / Europe PMC / Unpaywall 对已检索论文做元数据增强。
+- [backend] `ExportService` 新增 `zotero_json` 导出格式。
+- [backend] 新增项目级文献库 API：
+  - `POST /v1/projects`
+  - `GET /v1/projects/{project_id}`
+  - `POST /v1/projects/{project_id}/papers`
+  - `GET /v1/projects/{project_id}/papers`
+  - `POST /v1/projects/{project_id}/members`
+- [backend] 新增追踪与调度 API：
+  - `POST /v1/tracking`
+  - `GET /v1/tracking/{subscription_id}`
+  - `POST /v1/tracking/{subscription_id}/run`
+- [backend] 新增 Celery / Redis 基础接线：
+  - [celery_app.py](D:/Project/Research-agent/literature_backend/celery_app.py)
+  - [tasks.py](D:/Project/Research-agent/literature_backend/tasks.py)
+- [backend] 扩展 repository 抽象与两套存储实现，新增持久化对象：
+  - `projects`
+  - `tracking_subscriptions`
+- [backend] 更新 [docker-compose.yml](D:/Project/Research-agent/docker-compose.yml)，加入：
+  - `redis`
+  - `celery-worker`
+  - `celery-beat`
+- [plugin] 更新 [openclaw.config.example.json](D:/Project/Research-agent/openclaw.config.example.json)，增加多 agent 示例：
+  - `literature`
+  - `literature-planner`
+  - `paper-searcher`
+  - `paper-reader`
+  - `synthesis-writer`
+
+### 本轮验证
+
+- `uv sync` 成功。
+- `uv run ruff check literature_backend tests` 成功。
+- `uv run pytest` 成功，结果为：
+
+```text
+13 passed
+```
+
+- 基于 FastAPI `TestClient` 的 smoke test 已验证以下端点返回 `200`：
+  - `/v1/plan`
+  - `/v1/search`
+  - `/v1/enrich`
+  - `/v1/projects`
+  - `/v1/projects/{id}/papers`
+  - `/v1/tracking`
+  - `/v1/tracking/{id}/run`
+  - `/v1/ingest-pdf`
+
+### 当前仍未完成或仍需验证
+
+- [plugin] OpenClaw Docker Gateway 的 sidecars / channels 阶段不稳定问题仍然存在，本轮没有继续修复这一块。
+- [backend] Crossref / PubMed / Europe PMC / Unpaywall / Zotero 的真实外网回归测试仍不足。
+- [backend] `redis + celery-worker + celery-beat` 已接入代码和 Compose，但本轮没有做容器级联调。
+- [backend] 团队协作与权限控制当前是“最小实现”：
+  - 有 project、member、role、paper library
+  - 但还没有接入真实认证系统
+
+### 本轮文档更新
+
+- [NOW.md](D:/Project/Research-agent/NOW.md)
+
+## 2026-05-02 后端真实学术 API 复测
+
+今天仅针对 [literature_backend](D:/Project/Research-agent/literature_backend) 做了一轮真实学术 API 测试，查询主题为 `large language models in healthcare`。
+
+### 本轮已完成
+
+- [backend] 通过 `FastAPI TestClient` 调用并验证：
+  - `POST /v1/plan`
+  - `POST /v1/search`
+  - `POST /v1/enrich`
+  - `POST /v1/export`
+  - `POST /v1/summarize`
+- [backend] 实际访问的学术数据源包括：
+  - OpenAlex
+  - Semantic Scholar
+  - arXiv
+  - Crossref
+  - PubMed
+  - Europe PMC
+- [backend] 搜索结果成功返回 5 篇 LLM 领域相关论文。
+- [backend] 对命中的首篇论文成功执行 enrich，并补全了 `pmid`、`source_ids`、`source` 等元数据。
+- [backend] 成功导出 BibTeX。
+- [backend] 成功生成前两篇论文的 heuristic summary。
+
+### 本轮观察到的问题
+
+- [backend] Semantic Scholar 返回了 `429 Too Many Requests`，但后端能够容忍该错误并继续返回其他数据源的有效结果。
+
+### 本轮新增文档
+
+- [TESTS/2026-05-02_14-15-00.md](D:/Project/Research-agent/TESTS/2026-05-02_14-15-00.md)

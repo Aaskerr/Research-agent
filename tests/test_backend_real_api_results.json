@@ -1,0 +1,477 @@
+{
+  "plan_status": 200,
+  "plan": {
+    "query": "large language models in healthcare",
+    "parsed_query": {
+      "topic": "large language models in healthcare",
+      "keywords": [
+        "large",
+        "language",
+        "models",
+        "in",
+        "healthcare"
+      ],
+      "year_from": 2023,
+      "year_to": 2026,
+      "domains": [],
+      "must_have": [
+        "large",
+        "language",
+        "models",
+        "in",
+        "healthcare"
+      ],
+      "exclude": []
+    },
+    "suggested_sources": [
+      "openalex",
+      "semantic_scholar",
+      "arxiv",
+      "crossref"
+    ],
+    "notes": []
+  },
+  "search_status": 200,
+  "search": {
+    "run_id": "run_bc5db3ac9ffd",
+    "query": "large language models in healthcare",
+    "parsed_query": {
+      "topic": "large language models in healthcare",
+      "keywords": [
+        "large",
+        "language",
+        "models",
+        "in",
+        "healthcare"
+      ],
+      "year_from": 2023,
+      "year_to": 2026,
+      "domains": [],
+      "must_have": [
+        "large",
+        "language",
+        "models",
+        "in",
+        "healthcare"
+      ],
+      "exclude": []
+    },
+    "sources": [
+      "openalex",
+      "semantic_scholar",
+      "arxiv",
+      "crossref",
+      "pubmed",
+      "europe_pmc"
+    ],
+    "results": [
+      {
+        "paper": {
+          "id": "paper_99122a024835557a",
+          "title": "The imperative for regulatory oversight of large language models (or generative AI) in healthcare",
+          "authors": [
+            {
+              "name": "Bertalan Meskó",
+              "orcid": null
+            },
+            {
+              "name": "Eric J. Topol",
+              "orcid": null
+            }
+          ],
+          "year": 2023,
+          "venue": "npj Digital Medicine",
+          "abstract": "The rapid advancements in artificial intelligence (AI) have led to the development of sophisticated large language models (LLMs) such as GPT-4 and Bard. The potential implementation of LLMs in healthcare settings has already garnered considerable attention because of their diverse applications that include facilitating clinical documentation, obtaining insurance pre-authorization, summarizing research papers, or working as a chatbot to answer questions for patients about their specific data and concerns. While offering transformative potential, LLMs warrant a very cautious approach since these models are trained differently from AI-based medical technologies that are regulated already, especially within the critical context of caring for patients. The newest version, GPT-4, that was released in March, 2023, brings the potentials of this technology to support multiple medical tasks; and risks from mishandling results it provides to varying reliability to a new level. Besides being an advanced LLM, it will be able to read texts on images and analyze the context of those images. The regulation of GPT-4 and generative AI in medicine and healthcare without damaging their exciting and transformative potential is a timely and critical challenge to ensure safety, maintain ethical standards, and protect patient privacy. We argue that regulatory oversight should assure medical professionals and patients can use LLMs without causing harm or compromising their data or privacy. This paper summarizes our practical recommendations for what we can expect from regulators to bring this vision to reality.",
+          "doi": "10.1038/s41746-023-00873-0",
+          "arxiv_id": null,
+          "pmid": null,
+          "url": "https://doi.org/10.1038/s41746-023-00873-0",
+          "pdf_url": "https://www.nature.com/articles/s41746-023-00873-0.pdf",
+          "citation_count": 870,
+          "source": "openalex",
+          "source_ids": {
+            "openalex": "https://openalex.org/W4383346782"
+          },
+          "is_open_access": true,
+          "keywords": [
+            "Transformative learning",
+            "Context (archaeology)",
+            "Health care",
+            "Harm",
+            "Engineering ethics",
+            "Public relations",
+            "Business",
+            "Political science",
+            "Psychology",
+            "Engineering",
+            "Law"
+          ]
+        },
+        "relevance_score": 0.967,
+        "reason": "semantic=1.00, keyword=1.00, citations=0.98, recency=0.70, venue=1.00, open_access=1.00",
+        "rank": 1
+      },
+      {
+        "paper": {
+          "id": "paper_55ed10e7c46d48d9",
+          "title": "Large Language Models in Healthcare and Medical Domain: A Review",
+          "authors": [
+            {
+              "name": "Zabir Al Nazi",
+              "orcid": null
+            },
+            {
+              "name": "Wei Peng",
+              "orcid": null
+            }
+          ],
+          "year": 2024,
+          "venue": "Informatics",
+          "abstract": "The deployment of large language models (LLMs) within the healthcare sector has sparked both enthusiasm and apprehension. These models exhibit the remarkable ability to provide proficient responses to free-text queries, demonstrating a nuanced understanding of professional medical knowledge. This comprehensive survey delves into the functionalities of existing LLMs designed for healthcare applications and elucidates the trajectory of their development, starting with traditional Pretrained Language Models (PLMs) and then moving to the present state of LLMs in the healthcare sector. First, we explore the potential of LLMs to amplify the efficiency and effectiveness of diverse healthcare applications, particularly focusing on clinical language understanding tasks. These tasks encompass a wide spectrum, ranging from named entity recognition and relation extraction to natural language inference, multimodal medical applications, document classification, and question-answering. Additionally, we conduct an extensive comparison of the most recent state-of-the-art LLMs in the healthcare domain, while also assessing the utilization of various open-source LLMs and highlighting their significance in healthcare applications. Furthermore, we present the essential performance metrics employed to evaluate LLMs in the biomedical domain, shedding light on their effectiveness and limitations. Finally, we summarize the prominent challenges and constraints faced by large language models in the healthcare sector by offering a holistic perspective on their potential benefits and shortcomings. This review provides a comprehensive exploration of the current landscape of LLMs in healthcare, addressing their role in transforming medical applications and the areas that warrant further research and development.",
+          "doi": "10.3390/informatics11030057",
+          "arxiv_id": null,
+          "pmid": null,
+          "url": "https://doi.org/10.3390/informatics11030057",
+          "pdf_url": "https://www.mdpi.com/2227-9709/11/3/57/pdf?version=1723020841",
+          "citation_count": 307,
+          "source": "openalex",
+          "source_ids": {
+            "openalex": "https://openalex.org/W4401386758"
+          },
+          "is_open_access": true,
+          "keywords": [
+            "Health care",
+            "Domain (mathematical analysis)",
+            "Computer science",
+            "Psychology",
+            "Data science",
+            "Natural language processing",
+            "Political science",
+            "Mathematics"
+          ]
+        },
+        "relevance_score": 0.9544,
+        "reason": "semantic=1.00, keyword=1.00, citations=0.83, recency=0.80, venue=1.00, open_access=1.00",
+        "rank": 2
+      },
+      {
+        "paper": {
+          "id": "paper_cd5a136f7d0afbb6",
+          "title": "Attention is not all you need: the complicated case of ethically using large language models in healthcare and medicine",
+          "authors": [
+            {
+              "name": "Stefan Harrer",
+              "orcid": null
+            }
+          ],
+          "year": 2023,
+          "venue": "EBioMedicine",
+          "abstract": "Large Language Models (LLMs) are a key component of generative artificial intelligence (AI) applications for creating new content including text, imagery, audio, code, and videos in response to textual instructions. Without human oversight, guidance and responsible design and operation, such generative AI applications will remain a party trick with substantial potential for creating and spreading misinformation or harmful and inaccurate content at unprecedented scale. However, if positioned and developed responsibly as companions to humans augmenting but not replacing their role in decision making, knowledge retrieval and other cognitive processes, they could evolve into highly efficient, trustworthy, assistive tools for information management. This perspective describes how such tools could transform data management workflows in healthcare and medicine, explains how the underlying technology works, provides an assessment of risks and limitations, and proposes an ethical, technical, and cultural framework for responsible design, development, and deployment. It seeks to incentivise users, developers, providers, and regulators of generative AI that utilises LLMs to collectively prepare for the transformational role this technology could play in evidence-based sectors.",
+          "doi": "10.1016/j.ebiom.2023.104512",
+          "arxiv_id": null,
+          "pmid": null,
+          "url": "https://doi.org/10.1016/j.ebiom.2023.104512",
+          "pdf_url": "https://doi.org/10.1016/j.ebiom.2023.104512",
+          "citation_count": 426,
+          "source": "openalex",
+          "source_ids": {
+            "openalex": "https://openalex.org/W4324373918"
+          },
+          "is_open_access": true,
+          "keywords": [
+            "Workflow",
+            "Computer science",
+            "Software deployment",
+            "Generative grammar",
+            "Health care",
+            "Data science",
+            "Knowledge management",
+            "Artificial intelligence",
+            "Software engineering"
+          ]
+        },
+        "relevance_score": 0.9515,
+        "reason": "semantic=1.00, keyword=1.00, citations=0.88, recency=0.70, venue=1.00, open_access=1.00",
+        "rank": 3
+      },
+      {
+        "paper": {
+          "id": "paper_a72f3e22bc357c4f",
+          "title": "A framework for human evaluation of large language models in healthcare derived from literature review",
+          "authors": [
+            {
+              "name": "Thomas Yu Chow Tam",
+              "orcid": null
+            },
+            {
+              "name": "Sonish Sivarajkumar",
+              "orcid": null
+            },
+            {
+              "name": "Sumit Kapoor",
+              "orcid": null
+            },
+            {
+              "name": "Alisa V Stolyar",
+              "orcid": null
+            },
+            {
+              "name": "Katelyn Polanska",
+              "orcid": null
+            },
+            {
+              "name": "Karleigh R McCarthy",
+              "orcid": null
+            },
+            {
+              "name": "Hunter Osterhoudt",
+              "orcid": null
+            },
+            {
+              "name": "Xizhi Wu",
+              "orcid": null
+            },
+            {
+              "name": "Shyam Visweswaran",
+              "orcid": null
+            },
+            {
+              "name": "Sunyang Fu",
+              "orcid": null
+            },
+            {
+              "name": "Piyush Mathur",
+              "orcid": null
+            },
+            {
+              "name": "Giovanni Cacciamani",
+              "orcid": null
+            },
+            {
+              "name": "Cong Sun",
+              "orcid": null
+            },
+            {
+              "name": "Yifan Peng",
+              "orcid": null
+            },
+            {
+              "name": "Yanshan Wang",
+              "orcid": null
+            }
+          ],
+          "year": 2024,
+          "venue": "npj Digital Medicine",
+          "abstract": "With generative artificial intelligence (GenAI), particularly large language models (LLMs), continuing to make inroads in healthcare, assessing LLMs with human evaluations is essential to assuring safety and effectiveness. This study reviews existing literature on human evaluation methodologies for LLMs in healthcare across various medical specialties and addresses factors such as evaluation dimensions, sample types and sizes, selection, and recruitment of evaluators, frameworks and metrics, evaluation process, and statistical analysis type. Our literature review of 142 studies shows gaps in reliability, generalizability, and applicability of current human evaluation practices. To overcome such significant obstacles to healthcare LLM developments and deployments, we propose QUEST, a comprehensive and practical framework for human evaluation of LLMs covering three phases of workflow: Planning, Implementation and Adjudication, and Scoring and Review. QUEST is designed with five proposed evaluation principles: Quality of Information, Understanding and Reasoning, Expression Style and Persona, Safety and Harm, and Trust and Confidence.",
+          "doi": "10.1038/s41746-024-01258-7",
+          "arxiv_id": null,
+          "pmid": null,
+          "url": "https://doi.org/10.1038/s41746-024-01258-7",
+          "pdf_url": "https://www.nature.com/articles/s41746-024-01258-7.pdf",
+          "citation_count": 242,
+          "source": "openalex",
+          "source_ids": {
+            "openalex": "https://openalex.org/W4402909345"
+          },
+          "is_open_access": true,
+          "keywords": [
+            "Generalizability theory",
+            "Health care",
+            "Quality (philosophy)",
+            "Adjudication",
+            "Harm",
+            "Computer science",
+            "Management science",
+            "Psychology",
+            "Engineering",
+            "Political science"
+          ]
+        },
+        "relevance_score": 0.9493,
+        "reason": "semantic=1.00, keyword=1.00, citations=0.80, recency=0.80, venue=1.00, open_access=1.00",
+        "rank": 4
+      },
+      {
+        "paper": {
+          "id": "paper_35c77f6b7a3788a9",
+          "title": "A survey of large language models for healthcare: from data, technology, and applications to accountability and ethics",
+          "authors": [
+            {
+              "name": "Kai He",
+              "orcid": null
+            },
+            {
+              "name": "Rui Mao",
+              "orcid": null
+            },
+            {
+              "name": "Qika Lin",
+              "orcid": null
+            },
+            {
+              "name": "Yucheng Ruan",
+              "orcid": null
+            },
+            {
+              "name": "Xiang Lan",
+              "orcid": null
+            },
+            {
+              "name": "Mengling Feng",
+              "orcid": null
+            },
+            {
+              "name": "Erik Cambria",
+              "orcid": null
+            }
+          ],
+          "year": 2025,
+          "venue": "Information Fusion",
+          "abstract": "The utilization of large language models (LLMs) for Healthcare has generated both excitement and concern due to their ability to effectively respond to free-text queries with certain professional knowledge. This survey outlines the capabilities of the currently developed Healthcare LLMs and explicates their development process, to provide an overview of the development road map from traditional Pretrained Language Models (PLMs) to LLMs. Specifically, we first explore the potential of LLMs to enhance the efficiency and effectiveness of various Healthcare applications highlighting both the strengths and limitations. Secondly, we conduct a comparison between the previous PLMs and the latest LLMs, and summarize related Healthcare training data, learning methods, and usage. Finally, the unique concerns associated with deploying LLMs are investigated, particularly regarding fairness, accountability, transparency, and ethics. Besides, we support researchers by compiling a collection of open-source resources 1 1 https://github.com/KaiHe-CatOwner/LLM-for-Healthcare . . Summarily, we contend that a significant paradigm shift is underway, transitioning from PLMs to LLMs. This shift encompasses a move from discriminative AI approaches to generative AI approaches, as well as a move from model-centered methodologies to data-centered methodologies. We determine that the biggest obstacle of using LLMs in Healthcare are fairness, accountability, transparency and ethics.",
+          "doi": "10.1016/j.inffus.2025.102963",
+          "arxiv_id": null,
+          "pmid": null,
+          "url": "https://doi.org/10.1016/j.inffus.2025.102963",
+          "pdf_url": "https://doi.org/10.1016/j.inffus.2025.102963",
+          "citation_count": 102,
+          "source": "openalex",
+          "source_ids": {
+            "openalex": "https://openalex.org/W4406602253"
+          },
+          "is_open_access": true,
+          "keywords": [
+            "Accountability",
+            "Health care",
+            "Computer science",
+            "Data science",
+            "Political science",
+            "Law"
+          ]
+        },
+        "relevance_score": 0.9406,
+        "reason": "semantic=1.00, keyword=1.00, citations=0.67, recency=0.90, venue=1.00, open_access=1.00",
+        "rank": 5
+      }
+    ],
+    "warnings": [
+      "semantic_scholar: Client error '429 ' for url 'https://api.semanticscholar.org/graph/v1/paper/search?query=large+language+models+in+healthcare&limit=10&fields=title%2Cabstract%2Cauthors%2Cyear%2Cvenue%2CcitationCount%2CopenAccessPdf%2CexternalIds%2Curl&year=2023-2026'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/429"
+    ]
+  },
+  "enrich_status": 200,
+  "enrich": {
+    "results": [
+      {
+        "paper": {
+          "id": "paper_99122a024835557a",
+          "title": "The imperative for regulatory oversight of large language models (or generative AI) in healthcare",
+          "authors": [
+            {
+              "name": "Bertalan Meskó",
+              "orcid": null
+            },
+            {
+              "name": "Eric J. Topol",
+              "orcid": null
+            }
+          ],
+          "year": 2023,
+          "venue": "npj Digital Medicine",
+          "abstract": "The rapid advancements in artificial intelligence (AI) have led to the development of sophisticated large language models (LLMs) such as GPT-4 and Bard. The potential implementation of LLMs in healthcare settings has already garnered considerable attention because of their diverse applications that include facilitating clinical documentation, obtaining insurance pre-authorization, summarizing research papers, or working as a chatbot to answer questions for patients about their specific data and concerns. While offering transformative potential, LLMs warrant a very cautious approach since these models are trained differently from AI-based medical technologies that are regulated already, especially within the critical context of caring for patients. The newest version, GPT-4, that was released in March, 2023, brings the potentials of this technology to support multiple medical tasks; and risks from mishandling results it provides to varying reliability to a new level. Besides being an advanced LLM, it will be able to read texts on images and analyze the context of those images. The regulation of GPT-4 and generative AI in medicine and healthcare without damaging their exciting and transformative potential is a timely and critical challenge to ensure safety, maintain ethical standards, and protect patient privacy. We argue that regulatory oversight should assure medical professionals and patients can use LLMs without causing harm or compromising their data or privacy. This paper summarizes our practical recommendations for what we can expect from regulators to bring this vision to reality.",
+          "doi": "10.1038/s41746-023-00873-0",
+          "arxiv_id": null,
+          "pmid": "37414860",
+          "url": "https://doi.org/10.1038/s41746-023-00873-0",
+          "pdf_url": "https://www.nature.com/articles/s41746-023-00873-0.pdf",
+          "citation_count": 870,
+          "source": "openalex,crossref,pubmed,europe_pmc",
+          "source_ids": {
+            "openalex": "https://openalex.org/W4383346782",
+            "crossref": "10.1515/9780691216157-023",
+            "pubmed": "37414860",
+            "europe_pmc": "37414860"
+          },
+          "is_open_access": true,
+          "keywords": [
+            "Transformative learning",
+            "Context (archaeology)",
+            "Health care",
+            "Harm",
+            "Engineering ethics",
+            "Public relations",
+            "Business",
+            "Political science",
+            "Psychology",
+            "Engineering",
+            "Law"
+          ]
+        },
+        "updated_fields": [
+          "source_ids",
+          "source",
+          "pmid"
+        ],
+        "sources_checked": [
+          "crossref",
+          "pubmed",
+          "europe_pmc"
+        ]
+      }
+    ],
+    "missing_paper_ids": [],
+    "warnings": []
+  },
+  "export_status": 200,
+  "export": {
+    "filename": "literature_export.bibtex",
+    "media_type": "application/x-bibtex; charset=utf-8",
+    "content": "@article{Mesk2023Theimperativeforregul,\n  title = {The imperative for regulatory oversight of large language models (or generative AI) in healthcare},\n  author = {Bertalan Meskó and Eric J. Topol},\n  year = {2023},\n  journal = {npj Digital Medicine},\n  doi = {10.1038/s41746-023-00873-0},\n  url = {https://doi.org/10.1038/s41746-023-00873-0}\n}\n\n@article{Nazi2024LargeLanguageModelsin,\n  title = {Large Language Models in Healthcare and Medical Domain: A Review},\n  author = {Zabir Al Nazi and Wei Peng},\n  year = {2024},\n  journal = {Informatics},\n  doi = {10.3390/informatics11030057},\n  url = {https://doi.org/10.3390/informatics11030057}\n}\n\n@article{Harrer2023Attentionisnotallyou,\n  title = {Attention is not all you need: the complicated case of ethically using large language models in healthcare and medicine},\n  author = {Stefan Harrer},\n  year = {2023},\n  journal = {EBioMedicine},\n  doi = {10.1016/j.ebiom.2023.104512},\n  url = {https://doi.org/10.1016/j.ebiom.2023.104512}\n}\n\n@article{Tam2024Aframeworkforhumanev,\n  title = {A framework for human evaluation of large language models in healthcare derived from literature review},\n  author = {Thomas Yu Chow Tam and Sonish Sivarajkumar and Sumit Kapoor and Alisa V Stolyar and Katelyn Polanska and Karleigh R McCarthy and Hunter Osterhoudt and Xizhi Wu and Shyam Visweswaran and Sunyang Fu and Piyush Mathur and Giovanni Cacciamani and Cong Sun and Yifan Peng and Yanshan Wang},\n  year = {2024},\n  journal = {npj Digital Medicine},\n  doi = {10.1038/s41746-024-01258-7},\n  url = {https://doi.org/10.1038/s41746-024-01258-7}\n}\n\n@article{He2025Asurveyoflargelangua,\n  title = {A survey of large language models for healthcare: from data, technology, and applications to accountability and ethics},\n  author = {Kai He and Rui Mao and Qika Lin and Yucheng Ruan and Xiang Lan and Mengling Feng and Erik Cambria},\n  year = {2025},\n  journal = {Information Fusion},\n  doi = {10.1016/j.inffus.2025.102963},\n  url = {https://doi.org/10.1016/j.inffus.2025.102963}\n}\n",
+    "warnings": []
+  },
+  "summary_status": 200,
+  "summary": {
+    "summaries": [
+      {
+        "paper_id": "paper_99122a024835557a",
+        "one_sentence_summary": "The rapid advancements in artificial intelligence (AI) have led to the development of sophisticated large language models (LLMs) such as GPT-4 and Bard. ",
+        "research_problem": "The rapid advancements in artificial intelligence (AI) have led to the development of sophisticated large language models (LLMs) such as GPT-4 and Bard. ",
+        "method": "not_available",
+        "dataset_or_materials": null,
+        "main_findings": [
+          "The rapid advancements in artificial intelligence (AI) have led to the development of sophisticated large language models (LLMs) such as GPT-4 and Bard. "
+        ],
+        "limitations": [],
+        "relevance_to_user_query": null,
+        "evidence": [
+          {
+            "claim": "The rapid advancements in artificial intelligence (AI) have led to the development of sophisticated large language models (LLMs) such as GPT-4 and Bard. ",
+            "source_section": "abstract",
+            "quote_or_paraphrase": "The rapid advancements in artificial intelligence (AI) have led to the development of sophisticated large language models (LLMs) such as GPT-4 and Bard. ",
+            "page": null
+          }
+        ]
+      },
+      {
+        "paper_id": "paper_55ed10e7c46d48d9",
+        "one_sentence_summary": "The deployment of large language models (LLMs) within the healthcare sector has sparked both enthusiasm and apprehension. ",
+        "research_problem": "The deployment of large language models (LLMs) within the healthcare sector has sparked both enthusiasm and apprehension. ",
+        "method": "survey or review",
+        "dataset_or_materials": null,
+        "main_findings": [
+          "The deployment of large language models (LLMs) within the healthcare sector has sparked both enthusiasm and apprehension. "
+        ],
+        "limitations": [],
+        "relevance_to_user_query": null,
+        "evidence": [
+          {
+            "claim": "The deployment of large language models (LLMs) within the healthcare sector has sparked both enthusiasm and apprehension. ",
+            "source_section": "abstract",
+            "quote_or_paraphrase": "The deployment of large language models (LLMs) within the healthcare sector has sparked both enthusiasm and apprehension. ",
+            "page": null
+          }
+        ]
+      }
+    ],
+    "missing_paper_ids": [],
+    "warnings": []
+  }
+}

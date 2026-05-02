@@ -26,6 +26,8 @@ class Settings:
     database_url: str | None = os.getenv("DATABASE_URL") or None
     database_schema: str = os.getenv("DATABASE_SCHEMA", "public")
     default_sources: list[str] = None  # type: ignore[assignment]
+    crossref_mailto: str | None = os.getenv("CROSSREF_MAILTO") or None
+    ncbi_api_key: str | None = os.getenv("NCBI_API_KEY") or None
     semantic_scholar_api_key: str | None = os.getenv("SEMANTIC_SCHOLAR_API_KEY") or None
     unpaywall_email: str | None = os.getenv("UNPAYWALL_EMAIL") or None
     request_timeout_seconds: float = float(os.getenv("REQUEST_TIMEOUT_SECONDS", "15"))
@@ -42,6 +44,11 @@ class Settings:
     llm_model: str | None = os.getenv("LLM_MODEL") or None
     llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "45"))
     rag_context_limit: int = int(os.getenv("RAG_CONTEXT_LIMIT", "6"))
+    redis_url: str | None = os.getenv("REDIS_URL") or None
+    celery_task_always_eager: bool = _get_bool("CELERY_TASK_ALWAYS_EAGER", False)
+    zotero_api_key: str | None = os.getenv("ZOTERO_API_KEY") or None
+    zotero_library_id: str | None = os.getenv("ZOTERO_LIBRARY_ID") or None
+    zotero_library_type: str = os.getenv("ZOTERO_LIBRARY_TYPE", "users").strip().lower()
 
     def __post_init__(self) -> None:
         if self.default_sources is None:
@@ -56,6 +63,8 @@ class Settings:
             object.__setattr__(self, "embedding_dimensions", 24)
         if self.summary_provider not in {"auto", "heuristic", "llm"}:
             object.__setattr__(self, "summary_provider", "auto")
+        if self.zotero_library_type not in {"users", "groups"}:
+            object.__setattr__(self, "zotero_library_type", "users")
 
 
 settings = Settings()

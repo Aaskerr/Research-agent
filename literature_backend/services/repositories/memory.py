@@ -5,8 +5,10 @@ from threading import RLock
 
 from literature_backend.schemas.fulltext import FullTextDocument, TextChunk
 from literature_backend.schemas.paper import Paper
+from literature_backend.schemas.project import ProjectRecord
 from literature_backend.schemas.search import SearchResponse
 from literature_backend.schemas.summary import PaperSummary
+from literature_backend.schemas.tracking import TrackingSubscription
 from literature_backend.services.repositories.base import LiteratureRepository
 
 
@@ -20,6 +22,8 @@ class InMemoryRepository(LiteratureRepository):
         self._summaries: dict[str, PaperSummary] = {}
         self._fulltexts: dict[str, FullTextDocument] = {}
         self._chunks: dict[str, list[TextChunk]] = {}
+        self._projects: dict[str, ProjectRecord] = {}
+        self._tracking: dict[str, TrackingSubscription] = {}
 
     def save_search_response(self, response: SearchResponse) -> None:
         with self._lock:
@@ -34,6 +38,10 @@ class InMemoryRepository(LiteratureRepository):
     def get_paper(self, paper_id: str) -> Paper | None:
         with self._lock:
             return self._papers.get(paper_id)
+
+    def save_paper(self, paper: Paper) -> None:
+        with self._lock:
+            self._papers[paper.id] = paper
 
     def get_papers(self, paper_ids: list[str]) -> tuple[list[Paper], list[str]]:
         with self._lock:
@@ -93,6 +101,29 @@ class InMemoryRepository(LiteratureRepository):
         ]
         scored.sort(key=lambda item: item[1], reverse=True)
         return scored[:limit]
+
+    def save_project(self, project: ProjectRecord) -> None:
+        with self._lock:
+            self._projects[project.id] = project
+
+    def get_project(self, project_id: str) -> ProjectRecord | None:
+        with self._lock:
+            return self._projects.get(project_id)
+
+    def save_tracking_subscription(self, subscription: TrackingSubscription) -> None:
+        with self._lock:
+            self._tracking[subscription.id] = subscription
+
+    def get_tracking_subscription(self, subscription_id: str) -> TrackingSubscription | None:
+        with self._lock:
+            return self._tracking.get(subscription_id)
+
+    def list_tracking_subscriptions(self, active_only: bool = False) -> list[TrackingSubscription]:
+        with self._lock:
+            subscriptions = list(self._tracking.values())
+        if active_only:
+            return [subscription for subscription in subscriptions if subscription.active]
+        return subscriptions
 
 
 def _cosine_similarity(left: list[float], right: list[float]) -> float:

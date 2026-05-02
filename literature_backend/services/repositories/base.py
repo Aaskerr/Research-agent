@@ -4,8 +4,10 @@ from abc import ABC, abstractmethod
 
 from literature_backend.schemas.fulltext import FullTextDocument, TextChunk
 from literature_backend.schemas.paper import Paper
+from literature_backend.schemas.project import ProjectRecord
 from literature_backend.schemas.search import SearchResponse
 from literature_backend.schemas.summary import PaperSummary
+from literature_backend.schemas.tracking import TrackingSubscription
 
 
 class LiteratureRepository(ABC):
@@ -20,6 +22,10 @@ class LiteratureRepository(ABC):
     @abstractmethod
     def get_paper(self, paper_id: str) -> Paper | None:
         """Load a paper by its identifier."""
+
+    @abstractmethod
+    def save_paper(self, paper: Paper) -> None:
+        """Persist a single paper."""
 
     @abstractmethod
     def get_papers(self, paper_ids: list[str]) -> tuple[list[Paper], list[str]]:
@@ -57,3 +63,23 @@ class LiteratureRepository(ABC):
         limit: int,
     ) -> list[tuple[TextChunk, float]]:
         """Run similarity search against stored chunk embeddings."""
+
+    @abstractmethod
+    def save_project(self, project: ProjectRecord) -> None:
+        """Persist a project record."""
+
+    @abstractmethod
+    def get_project(self, project_id: str) -> ProjectRecord | None:
+        """Load a project by identifier."""
+
+    @abstractmethod
+    def save_tracking_subscription(self, subscription: TrackingSubscription) -> None:
+        """Persist a tracking subscription."""
+
+    @abstractmethod
+    def get_tracking_subscription(self, subscription_id: str) -> TrackingSubscription | None:
+        """Load a tracking subscription by identifier."""
+
+    @abstractmethod
+    def list_tracking_subscriptions(self, active_only: bool = False) -> list[TrackingSubscription]:
+        """List saved tracking subscriptions."""

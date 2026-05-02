@@ -44,6 +44,33 @@ class IngestFullTextResponse(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class IngestPdfRequest(BaseModel):
+    paper_ids: list[str] = Field(min_length=1)
+    allow_open_access_only: bool = True
+    prefer_grobid: bool = True
+    chunk_size: int = Field(default=1200, ge=200, le=4000)
+    chunk_overlap: int = Field(default=150, ge=0, le=1000)
+
+    @model_validator(mode="after")
+    def validate_content_source(self) -> IngestPdfRequest:
+        if self.chunk_overlap >= self.chunk_size:
+            raise ValueError("chunk_overlap must be smaller than chunk_size")
+        return self
+
+
+class IngestPdfItemResponse(BaseModel):
+    paper_id: str
+    status: str
+    chunk_count: int = 0
+    warnings: list[str] = Field(default_factory=list)
+
+
+class IngestPdfResponse(BaseModel):
+    items: list[IngestPdfItemResponse] = Field(default_factory=list)
+    missing_paper_ids: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
 class FullTextResponse(BaseModel):
     document: FullTextDocument
     chunks: list[TextChunk] = Field(default_factory=list)

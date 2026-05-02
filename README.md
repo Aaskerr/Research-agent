@@ -10,33 +10,69 @@ The first implementation focuses on a maintainable backend and a thin OpenClaw p
 - OpenClaw plugin skeleton exposing `literature_*` tools.
 - `uv` based Python environment and package management.
 
-## Start the Backend
+## How to Start the Project
 
-Create or refresh the virtual environment:
+There are three practical ways to run this repository:
+
+1. Start only the backend.
+2. Start the backend plus a local non-Docker OpenClaw Gateway.
+3. Start the full Docker stack: backend, PostgreSQL, GROBID, Redis, Celery, and OpenClaw.
+
+If you only want to develop or test backend APIs, start with option 1.
+If you want to exercise `literature_*` tools through OpenClaw, use option 2 or 3.
+
+## Option 1: Start Only the Backend
+
+### 1. Create or refresh the local Python environment
+
+This project uses `uv`, not Conda.
 
 ```powershell
-$env:UV_CACHE_DIR='.uv-cache'
+$env:UV_CACHE_DIR='.uv-cache2'
 uv venv
 uv sync
 ```
 
-Run the backend:
+If `.uv-cache2` already exists, you can reuse it.
 
-```powershell
-$env:UV_CACHE_DIR='.uv-cache'
-uv run uvicorn literature_backend.main:app --reload --port 8000
-```
-
-If Windows permissions block `.uv-cache`, use another workspace-local cache path:
+### 2. Start the FastAPI backend
 
 ```powershell
 $env:UV_CACHE_DIR='.uv-cache2'
-uv sync
-$env:UV_CACHE_DIR='.uv-cache2'
-uv run uvicorn literature_backend.main:app --reload --port 8000
+uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Try a search:
+Backend address:
+
+```text
+http://127.0.0.1:8000
+```
+
+### 3. Verify that the backend is healthy
+
+```powershell
+Invoke-RestMethod -Uri http://127.0.0.1:8000/health
+```
+
+Expected result:
+
+```json
+{"status":"ok"}
+```
+
+### 4. Run a few direct API checks
+
+Create a plan:
+
+```powershell
+Invoke-RestMethod `
+  -Method Post `
+  -Uri http://127.0.0.1:8000/v1/plan `
+  -ContentType 'application/json; charset=utf-8' `
+  -Body '{"query":"Find recent multi-agent RAG papers for medical question answering","limit":10}'
+```
+
+Run a search:
 
 ```powershell
 Invoke-RestMethod `
@@ -46,18 +82,171 @@ Invoke-RestMethod `
   -Body '{"query":"multi-agent RAG for medical question answering","year_from":2021,"year_to":2026,"sources":["openalex","semantic_scholar","arxiv"],"limit":20}'
 ```
 
-For offline smoke testing, enable the deterministic demo source:
+### 5. Offline smoke testing
+
+If you do not want to hit real scholarly APIs yet, enable the deterministic demo source:
 
 ```powershell
 $env:APP_ENABLE_DEMO_SOURCE='true'
-uv run uvicorn literature_backend.main:app --reload --port 8000
+$env:CELERY_TASK_ALWAYS_EAGER='true'
+$env:UV_CACHE_DIR='.uv-cache2'
+uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Then call `/v1/search` with `"sources":["demo"]`.
+Then call:
 
-## Connect the Backend to OpenClaw
+- `/v1/search` with `"sources":["demo"]`
+- `/v1/enrich`
+- `/v1/ingest-pdf`
+- `/v1/projects`
+- `/v1/tracking`
 
-The recommended Docker setup uses the official OpenClaw image as the gateway base image and stores container state in `.openclaw-docker/`.
+Notes:
+
+- `CELERY_TASK_ALWAYS_EAGER='true'` makes tracking tasks run inline without Redis.
+- This is the easiest path for backend development on Windows.
+
+## Option 2: Start Local OpenClaw Plus the Local Backend
+
+Use this option if you want OpenClaw running on your machine instead of in Docker.
+
+### 1. Start the backend first
+
+Use the commands from Option 1.
+
+### 2. Install OpenClaw
+
+If you already manage Node:
+
+```powershell
+npm install -g openclaw@latest
+openclaw --version
+```
+
+Or use the official PowerShell installer:
+
+```powershell
+iwr -useb https://openclaw.ai/install.ps1 | iex
+```
+
+Official references:
+
+- Install: https://docs.openclaw.ai/install
+- Quick start: https://docs.openclaw.ai/
+
+### 3. Initialize a local Gateway
+
+```powershell
+openclaw onboard --mode local
+```
+
+If you want OpenClaw to manage a background service:
+
+```powershell
+openclaw onboard --install-daemon
+```
+
+Useful checks:
+
+```powershell
+openclaw doctor
+openclaw gateway status
+```
+
+### 4. Install this repository's plugin
+
+From the repository root:
+
+```powershell
+openclaw plugins install .\openclaw-literature-plugin
+```
+
+Restart the Gateway:
+
+```powershell
+openclaw gateway restart
+```
+
+If you run the Gateway in the foreground:
+
+```powershell
+openclaw gateway
+```
+
+### 5. Point OpenClaw at this backend
+
+OpenClaw reads config from:
+
+```text
+~/.openclaw/openclaw.json
+```
+
+Use `openclaw.config.example.json` as the starting point. At minimum:
+
+```json
+{
+  "plugins": {
+    "entries": {
+      "literature": {
+        "enabled": true,
+        "config": {
+          "backendUrl": "http://127.0.0.1:8000"
+        }
+      }
+    }
+  }
+}
+```
+
+### 6. Start both sides
+
+Terminal 1: backend
+
+```powershell
+$env:UV_CACHE_DIR='.uv-cache2'
+uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Terminal 2: OpenClaw Gateway
+
+```powershell
+openclaw gateway
+```
+
+Terminal 3: dashboard
+
+```powershell
+openclaw dashboard
+```
+
+### 7. Verify the tool connection
+
+First confirm backend health:
+
+```powershell
+Invoke-RestMethod -Uri http://127.0.0.1:8000/health
+```
+
+Then in the OpenClaw dashboard, ask something like:
+
+```text
+Find papers from 2021 to 2026 about multi-agent RAG for medical question answering, then export the results as Markdown.
+```
+
+If the plugin is loaded correctly, OpenClaw should be able to call:
+
+- `literature_plan`
+- `literature_search`
+- `literature_export`
+
+Notes:
+
+- The local non-Docker path is simpler to reason about when debugging backend behavior.
+- If you only want to validate backend logic, test the HTTP APIs first before debugging OpenClaw.
+
+## Option 3: Start the Full Docker Stack
+
+This is the recommended setup if you want PostgreSQL, pgvector-related storage, Redis, Celery, and the OpenClaw Gateway in one stack.
 
 ### Docker Gateway Setup
 
@@ -65,10 +254,10 @@ This setup follows the official Docker installation guide:
 
 - https://docs.openclaw.ai/zh-CN/install/docker
 
-This repository builds `openclaw-gateway` from the official image you already pulled:
+This repository builds `openclaw-gateway` from the official image currently referenced by `Dockerfile.openclaw`:
 
 ```text
-ghcr.io/openclaw/openclaw:2026.4.26-slim@sha256:2e32f4f2e4f653f12d5dc6e5c93cc71e60f49d1dfaf061b18e53c3e61a38fb48
+ghcr.io/openclaw/openclaw@sha256:1e6e1b562bbaa4816005f7a379fe2f5bc894289a08c0631f64263d705b81d809
 ```
 
 The derived image only adds this repository's `openclaw-literature-plugin` and its production dependencies. OpenClaw's official image runs as `node` and expects state under `/home/node/.openclaw`, so the compose file mounts the host config directory there:
@@ -93,19 +282,76 @@ PACKY_API_KEY=...
 OPENCLAW_GATEWAY_TOKEN=...
 ```
 
+If you want real metadata enhancement or Zotero sync, also review:
+
+- `.env.example`
+- `docker-compose.yml`
+
+Relevant optional variables include:
+
+- `SEMANTIC_SCHOLAR_API_KEY`
+- `UNPAYWALL_EMAIL`
+- `CROSSREF_MAILTO`
+- `NCBI_API_KEY`
+- `ZOTERO_API_KEY`
+- `ZOTERO_LIBRARY_ID`
+- `ZOTERO_LIBRARY_TYPE`
+
 Avoid pasting `docker compose config` output into logs or issues, because Compose expands `env_file` values and may print secrets.
 
-Then start the stack:
+### 1. Start the full stack
 
 ```powershell
 docker compose up -d --build
 ```
 
-Useful checks:
+This starts:
+
+- `postgres`
+- `grobid`
+- `redis`
+- `literature-backend`
+- `celery-worker`
+- `celery-beat`
+- `openclaw-gateway`
+
+### 2. Check service status
 
 ```powershell
 docker compose ps -a
+docker compose logs -f literature-backend
 docker compose logs -f openclaw-gateway
+```
+
+### 3. Backend and worker checks
+
+Backend health:
+
+```powershell
+Invoke-RestMethod -Uri http://127.0.0.1:8000/health
+```
+
+Optional API smoke checks:
+
+```powershell
+Invoke-RestMethod `
+  -Method Post `
+  -Uri http://127.0.0.1:8000/v1/plan `
+  -ContentType 'application/json; charset=utf-8' `
+  -Body '{"query":"medical rag","limit":5}'
+```
+
+```powershell
+Invoke-RestMethod `
+  -Method Post `
+  -Uri http://127.0.0.1:8000/v1/search `
+  -ContentType 'application/json; charset=utf-8' `
+  -Body '{"query":"medical rag","sources":["demo"],"limit":1}'
+```
+
+### 4. OpenClaw checks
+
+```powershell
 Invoke-WebRequest -UseBasicParsing http://127.0.0.1:18789/healthz
 Invoke-WebRequest -UseBasicParsing http://127.0.0.1:18789/readyz
 docker compose run --rm --no-deps openclaw-cli gateway status
@@ -128,167 +374,36 @@ http://literature-backend:8000
 
 The config template lives at `.openclaw-docker/openclaw.template.json`. `render-config.mjs` renders it to `.openclaw-docker/openclaw.json` when the gateway container starts.
 
-The backend container is built from `Dockerfile.backend`, which uses a uv-based Python image and keeps uv's cache plus the virtual environment in Docker volumes. If pulling `ghcr.io/astral-sh/uv:python3.13-bookworm-slim` fails with `unexpected EOF` or a timeout, retry the pull/start command after the network stabilizes.
+The backend container is built from `Dockerfile.backend`, which uses a uv-based Python image and keeps uv's cache plus the virtual environment in Docker volumes.
 
-### Local Non-Docker Setup
+## Common Startup Notes
 
-If you do not have any local OpenClaw instance yet and do not want Docker, use the flow below.
+- Use `uv`, not Conda.
+- On Windows, prefer a workspace-local cache such as `.uv-cache2`.
+- If you only want to test backend behavior, set `APP_ENABLE_DEMO_SOURCE='true'` and use `"sources":["demo"]`.
+- `POST /v1/fulltext/ingest` and `POST /v1/ingest-pdf` coexist on purpose:
+  - `/v1/ingest-pdf` matches `PROJECT.md`
+  - `/v1/fulltext/ingest` is more flexible for direct content or custom PDF URLs
+- The Docker stack now includes Redis and Celery services, but the most stable part today is still the backend API itself.
+- OpenClaw Docker startup may spend several minutes in sidecar/runtime initialization on first boot.
+- The current known issue is that OpenClaw Gateway can still become unstable in the `starting channels and sidecars...` stage even when the backend is healthy.
+- If `ghcr.io/astral-sh/uv:python3.13-bookworm-slim` or the OpenClaw base image fails to pull with `unexpected EOF` or a timeout, retry after the network stabilizes.
 
-### 1. Install OpenClaw
+## Quick Verification Checklist
 
-The official docs currently recommend either the installer script or a global npm install.
+After startup, the minimum healthy signals are:
 
-If you already manage Node yourself:
-
-```powershell
-npm install -g openclaw@latest
-openclaw --version
-```
-
-If you want the official Windows PowerShell installer instead:
-
-```powershell
-iwr -useb https://openclaw.ai/install.ps1 | iex
-```
-
-Official references:
-
-- Install: https://docs.openclaw.ai/install
-- Quick start: https://docs.openclaw.ai/
-
-### 2. Initialize a Local Gateway
-
-The easiest setup is a local Gateway with the dashboard enabled:
-
-```powershell
-openclaw onboard --mode local
-```
-
-If you want OpenClaw to install and manage the Gateway as a background service:
-
-```powershell
-openclaw onboard --install-daemon
-```
-
-Useful checks:
-
-```powershell
-openclaw doctor
-openclaw gateway status
-```
-
-According to the current OpenClaw docs, the local dashboard default is:
-
-```text
-http://127.0.0.1:18789/
-```
-
-### 3. Install This Repository's Plugin into OpenClaw
-
-From the repository root, install the local plugin:
-
-```powershell
-openclaw plugins install .\openclaw-literature-plugin
-```
-
-Then restart the Gateway so the plugin is loaded:
-
-```powershell
-openclaw gateway restart
-```
-
-If you are running the Gateway in the foreground instead of as a managed service, you can stop it and start it again with:
-
-```powershell
-openclaw gateway
-```
-
-Official reference:
-
-- Plugins: https://docs.openclaw.ai/plugins
-
-### 4. Configure OpenClaw to Use This Backend
-
-OpenClaw reads config from:
-
-```text
-~/.openclaw/openclaw.json
-```
-
-Use `openclaw.config.example.json` in this repository as your starting point. At minimum, make sure your config enables the `literature` plugin entry and points it at the backend:
-
-```json
-{
-  "plugins": {
-    "entries": {
-      "literature": {
-        "enabled": true,
-        "config": {
-          "backendUrl": "http://127.0.0.1:8000"
-        }
-      }
-    }
-  }
-}
-```
-
-The plugin also reads this environment variable:
-
-```powershell
-$env:LITERATURE_BACKEND_URL='http://127.0.0.1:8000'
-```
-
-If OpenClaw and the backend run on the same machine, the default `http://127.0.0.1:8000` is usually enough.
-
-### 5. Start Both Sides
-
-Terminal 1: backend
-
-```powershell
-$env:UV_CACHE_DIR='.uv-cache2'
-uv run uvicorn literature_backend.main:app --reload --port 8000
-```
-
-Terminal 2: OpenClaw Gateway
-
-```powershell
-openclaw gateway
-```
-
-Terminal 3: open the dashboard
-
-```powershell
-openclaw dashboard
-```
-
-### 6. Verify the Tool Connection
-
-First confirm the backend health endpoint:
-
-```powershell
-Invoke-RestMethod -Uri http://127.0.0.1:8000/health
-```
-
-Then in the OpenClaw dashboard, ask something like:
-
-```text
-Find papers from 2021 to 2026 about multi-agent RAG for medical question answering, then export the results as Markdown.
-```
-
-If the plugin is loaded correctly, OpenClaw should call:
-
-- `literature_search`
-- `literature_export`
-
-### 7. Common Local Setup Pattern
-
-For local development, the simplest reliable setup is:
-
-```text
-This repository backend -> http://127.0.0.1:8000
-OpenClaw Gateway       -> http://127.0.0.1:18789
-OpenClaw dashboard     -> http://127.0.0.1:18789/
-```
+- Backend:
+  - `GET /health -> 200`
+- Local or Docker OpenClaw:
+  - plugin `literature` appears in `plugins list`
+  - `gateway status` can probe the Gateway
+- Optional:
+  - `POST /v1/plan`
+  - `POST /v1/search`
+  - `POST /v1/enrich`
+  - `POST /v1/ingest-pdf`
+  - `POST /v1/export`
 
 ## OpenClaw Plugin
 
@@ -298,7 +413,10 @@ Use `openclaw.config.example.json` as the starting point for a restricted litera
 
 The plugin currently exposes:
 
+- `literature_plan`
 - `literature_search`
+- `literature_enrich`
+- `literature_ingest_pdf`
 - `literature_summarize`
 - `literature_synthesize`
 - `literature_ingest_fulltext`

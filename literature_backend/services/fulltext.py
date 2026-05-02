@@ -7,8 +7,12 @@ from literature_backend.schemas.fulltext import (
     FullTextResponse,
     IngestFullTextRequest,
     IngestFullTextResponse,
+    IngestPdfItemResponse,
+    IngestPdfRequest,
+    IngestPdfResponse,
 )
 from literature_backend.services.chunking import TextChunker
+from literature_backend.services.clients.unpaywall import UnpaywallClient
 from literature_backend.services.embeddings import EmbeddingService
 from literature_backend.services.pdf_parser import GrobidClient, PypdfExtractor
 from literature_backend.services.repositories.base import LiteratureRepository
@@ -22,11 +26,13 @@ class FullTextService:
         embedding_service: EmbeddingService,
         grobid_url: str | None = None,
         timeout_seconds: float = 60,
+        unpaywall_client: UnpaywallClient | None = None,
     ) -> None:
         self.repository = repository
         self.chunker = chunker
         self.embedding_service = embedding_service
         self.timeout_seconds = timeout_seconds
+        self.unpaywall_client = unpaywall_client
         self._pdf_extractor = PypdfExtractor()
         self._grobid_extractor = GrobidClient(grobid_url, timeout_seconds) if grobid_url else None
 
@@ -86,6 +92,90 @@ class FullTextService:
         if document is None:
             raise KeyError(f"full text not found for paper: {paper_id}")
         return FullTextResponse(document=document, chunks=self.repository.get_chunks([paper_id]))
+
+    def ingest_pdf_batch(self, request: IngestPdfRequest) -> IngestPdfResponse:
+        items: list[IngestPdfItemResponse] = []
+        missing_paper_ids: list[str] = []
+        warnings: list[str] = []
+        for paper_id in request.paper_ids:
+            paper = self.repository.get_paper(paper_id)
+            if paper is None:
+                missing_paper_ids.append(paper_id)
+                continue
+            pdf_url = paper.pdf_url
+            item_warnings: list[str] = []
+            if (
+                pdf_url is None
+                and paper.doi
+                and self.unpaywall_client
+                and self.unpaywall_client.enabled
+            ):
+                payload = self.unpaywall_client.lookup(paper.doi)
+                if payload:
+                    oa_location = payload.get("best_oa_location") or {}
+                    resolved_url = oa_location.get("url_for_pdf") or oa_location.get("url")
+                    if resolved_url:
+                        pdf_url = resolved_url
+                        paper = paper.model_copy(
+                            update={
+                                "pdf_url": resolved_url,
+                                "url": oa_location.get("url") or paper.url,
+                                "is_open_access": bool(payload.get("is_oa")),
+                            }
+                        )
+                        self.repository.save_paper(paper)
+                        item_warnings.append("Resolved PDF URL through Unpaywall.")
+            if request.allow_open_access_only and not (paper.is_open_access or pdf_url):
+                items.append(
+                    IngestPdfItemResponse(
+                        paper_id=paper_id,
+                        status="skipped",
+                        warnings=["No open-access PDF is available for this paper."],
+                    )
+                )
+                continue
+            if pdf_url is None:
+                items.append(
+                    IngestPdfItemResponse(
+                        paper_id=paper_id,
+                        status="skipped",
+                        warnings=["No PDF URL is available for this paper."],
+                    )
+                )
+                continue
+            try:
+                response = self.ingest(
+                    IngestFullTextRequest(
+                        paper_id=paper_id,
+                        pdf_url=pdf_url,
+                        prefer_grobid=request.prefer_grobid,
+                        chunk_size=request.chunk_size,
+                        chunk_overlap=request.chunk_overlap,
+                    )
+                )
+                items.append(
+                    IngestPdfItemResponse(
+                        paper_id=paper_id,
+                        status="ingested",
+                        chunk_count=response.chunk_count,
+                        warnings=item_warnings + response.warnings,
+                    )
+                )
+            except Exception as exc:
+                warning = f"{paper_id}: {exc}"
+                warnings.append(warning)
+                items.append(
+                    IngestPdfItemResponse(
+                        paper_id=paper_id,
+                        status="failed",
+                        warnings=item_warnings + [str(exc)],
+                    )
+                )
+        return IngestPdfResponse(
+            items=items,
+            missing_paper_ids=missing_paper_ids,
+            warnings=warnings,
+        )
 
     def _download_pdf(self, pdf_url: str) -> bytes:
         with httpx.Client(timeout=self.timeout_seconds) as client:

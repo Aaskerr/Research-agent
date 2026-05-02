@@ -35,6 +35,9 @@ class ExportService:
         elif request.format == "ris":
             content = self._ris(papers)
             media_type = "application/x-research-info-systems; charset=utf-8"
+        elif request.format == "zotero_json":
+            content = self._zotero_json(papers)
+            media_type = "application/json; charset=utf-8"
         else:
             content = self._json(papers)
             media_type = "application/json; charset=utf-8"
@@ -162,6 +165,31 @@ class ExportService:
             ensure_ascii=False,
             indent=2,
         )
+
+    def _zotero_json(self, papers: list[Paper]) -> str:
+        items = []
+        for paper in papers:
+            items.append(
+                {
+                    "itemType": "journalArticle",
+                    "title": paper.title,
+                    "creators": [
+                        {
+                            "creatorType": "author",
+                            "name": author.name,
+                        }
+                        for author in paper.authors
+                    ],
+                    "abstractNote": paper.abstract or "",
+                    "publicationTitle": paper.venue or "",
+                    "date": str(paper.year) if paper.year else "",
+                    "DOI": paper.doi or "",
+                    "url": str(paper.url or ""),
+                    "tags": [{"tag": keyword} for keyword in paper.keywords],
+                    "extra": f"paper_id: {paper.id}",
+                }
+            )
+        return json.dumps(items, ensure_ascii=False, indent=2)
 
 
 def _escape_table(value: str) -> str:

@@ -31,9 +31,27 @@ async function post(baseUrl: string, path: string, body: unknown) {
 export default definePluginEntry({
   id: "literature",
   name: "Literature Research",
-  description: "Search, ingest, retrieve, summarize, synthesize, and export academic papers.",
+  description: "Plan, search, enrich, ingest, retrieve, summarize, synthesize, and export academic papers.",
   register(api) {
     const backendUrl = resolveBackendUrl(api.pluginConfig);
+
+    api.registerTool({
+      name: "literature_plan",
+      description: "Create a structured literature retrieval plan from a natural-language request.",
+      parameters: Type.Object({
+        query: Type.String(),
+        year_from: Type.Optional(Type.Number()),
+        year_to: Type.Optional(Type.Number()),
+        sources: Type.Optional(Type.Array(Type.String())),
+        limit: Type.Optional(Type.Number())
+      }),
+      async execute(_id, params) {
+        const data = await post(backendUrl, "/v1/plan", params);
+        return {
+          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
+        };
+      }
+    });
 
     api.registerTool({
       name: "literature_search",
@@ -47,6 +65,22 @@ export default definePluginEntry({
       }),
       async execute(_id, params) {
         const data = await post(backendUrl, "/v1/search", params);
+        return {
+          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
+        };
+      }
+    });
+
+    api.registerTool({
+      name: "literature_enrich",
+      description: "Enrich selected papers with Crossref, PubMed, Europe PMC, and Unpaywall metadata.",
+      parameters: Type.Object({
+        paper_ids: Type.Array(Type.String()),
+        include_search_backfill: Type.Optional(Type.Boolean()),
+        include_oa_lookup: Type.Optional(Type.Boolean())
+      }),
+      async execute(_id, params) {
+        const data = await post(backendUrl, "/v1/enrich", params);
         return {
           content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
         };
@@ -79,6 +113,24 @@ export default definePluginEntry({
       }),
       async execute(_id, params) {
         const data = await post(backendUrl, "/v1/synthesize", params);
+        return {
+          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
+        };
+      }
+    });
+
+    api.registerTool({
+      name: "literature_ingest_pdf",
+      description: "Locate or ingest open-access PDFs for selected papers and prepare them for RAG.",
+      parameters: Type.Object({
+        paper_ids: Type.Array(Type.String()),
+        allow_open_access_only: Type.Optional(Type.Boolean()),
+        prefer_grobid: Type.Optional(Type.Boolean()),
+        chunk_size: Type.Optional(Type.Number()),
+        chunk_overlap: Type.Optional(Type.Number())
+      }),
+      async execute(_id, params) {
+        const data = await post(backendUrl, "/v1/ingest-pdf", params);
         return {
           content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
         };
@@ -132,7 +184,8 @@ export default definePluginEntry({
           Type.Literal("csv"),
           Type.Literal("bibtex"),
           Type.Literal("ris"),
-          Type.Literal("json")
+          Type.Literal("json"),
+          Type.Literal("zotero_json")
         ]),
         include_synthesis: Type.Optional(Type.Boolean())
       }),

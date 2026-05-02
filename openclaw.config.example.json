@@ -8,7 +8,93 @@
         "tools": {
           "allow": [
             "literature",
+            "literature_plan",
             "literature_search",
+            "literature_enrich",
+            "literature_ingest_pdf",
+            "literature_summarize",
+            "literature_synthesize",
+            "literature_export",
+            "session_status"
+          ],
+          "deny": [
+            "exec",
+            "process",
+            "browser",
+            "write",
+            "edit",
+            "apply_patch"
+          ]
+        }
+      },
+      {
+        "id": "literature-planner",
+        "name": "Literature Planner",
+        "skills": ["literature_research"],
+        "tools": {
+          "allow": [
+            "literature_plan",
+            "session_status"
+          ],
+          "deny": [
+            "exec",
+            "process",
+            "browser",
+            "write",
+            "edit",
+            "apply_patch"
+          ]
+        }
+      },
+      {
+        "id": "paper-searcher",
+        "name": "Paper Searcher",
+        "skills": ["literature_research"],
+        "tools": {
+          "allow": [
+            "literature_search",
+            "literature_enrich",
+            "literature_export",
+            "session_status"
+          ],
+          "deny": [
+            "exec",
+            "process",
+            "browser",
+            "write",
+            "edit",
+            "apply_patch"
+          ]
+        }
+      },
+      {
+        "id": "paper-reader",
+        "name": "Paper Reader",
+        "skills": ["literature_research"],
+        "tools": {
+          "allow": [
+            "literature_ingest_pdf",
+            "literature_ingest_fulltext",
+            "literature_rag_query",
+            "literature_summarize",
+            "session_status"
+          ],
+          "deny": [
+            "exec",
+            "process",
+            "browser",
+            "write",
+            "edit",
+            "apply_patch"
+          ]
+        }
+      },
+      {
+        "id": "synthesis-writer",
+        "name": "Synthesis Writer",
+        "skills": ["literature_research"],
+        "tools": {
+          "allow": [
             "literature_summarize",
             "literature_synthesize",
             "literature_export",
@@ -37,4 +123,3 @@
     }
   }
 }
-
