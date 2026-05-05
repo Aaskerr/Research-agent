@@ -19,3 +19,6 @@ apikey_config.yaml
 TEST_REPORT.md
 TEST_REPORTS/
 NOW.md
+celerybeat-schedule
+celerybeat-schedule-shm
+celerybeat-schedule-wal
