@@ -22,3 +22,4 @@ NOW.md
 celerybeat-schedule
 celerybeat-schedule-shm
 celerybeat-schedule-wal
+aborted/
