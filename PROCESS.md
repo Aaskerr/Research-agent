@@ -1,3 +1,5 @@
+此文件考虑弃用，将记录功能迁移到 `PROJECT_NOW.md`中
+
 # 项目实现进度记录
 
 更新时间：2026-04-29
@@ -549,7 +551,7 @@ Connect: failed - connect ECONNREFUSED 127.0.0.1:18789
   - `grobid`
   - `literature-backend`
   - `openclaw-gateway`
-  均能被新 compose 项目 `research-agent` 正确创建。
+    均能被新 compose 项目 `research-agent` 正确创建。
 - [backend] 确认旧的 `literature-backend` 退出根因确为旧挂载目录中缺失 `pyproject.toml`。
 - [plugin] 修正 [.openclaw-docker/openclaw.json](D:/Project/Research-agent/.openclaw-docker/openclaw.json) 中 provider schema：
   - `openai-response` -> `openai-responses`
@@ -562,7 +564,7 @@ Connect: failed - connect ECONNREFUSED 127.0.0.1:18789
   - `~/.openclaw` 与 `openclaw.json` 的权限收紧
 - [plugin] 修正 [Dockerfile.openclaw](D:/Project/Research-agent/Dockerfile.openclaw)，在镜像构建阶段执行：
   - `npm install --omit=dev`
-  以安装插件依赖，解决 `@sinclair/typebox` 缺失导致的 `literature` 插件加载失败。
+    以安装插件依赖，解决 `@sinclair/typebox` 缺失导致的 `literature` 插件加载失败。
 
 ### 本轮关键发现
 
@@ -651,11 +653,11 @@ enabled
 ```
 
 - [plugin] 但以下 Gateway HTTP 路径均超时：
+
   - 容器内 `http://127.0.0.1:18789/health`
   - 容器内 `http://127.0.0.1:18789/ready`
   - 宿主机 `http://127.0.0.1:18789/`
   - 宿主机 `POST /tools/invoke`
-
 - [backend] 尽管 `POST /tools/invoke literature_search` 在客户端侧超时，`literature-backend` 日志中已经出现：
 
 ```text

@@ -2,6 +2,14 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+_env_path = Path(".env")
+if not _env_path.is_file():
+    _env_path = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(dotenv_path=_env_path, override=True)
 
 
 def _get_bool(name: str, default: bool = False) -> bool:
