@@ -28,30 +28,22 @@ async function post(baseUrl: string, path: string, body: unknown) {
   return response.json();
 }
 
+async function get(baseUrl: string, path: string) {
+  const response = await fetch(`${baseUrl}${path}`);
+
+  if (!response.ok) {
+    throw new Error(`Literature backend failed: ${response.status} ${await response.text()}`);
+  }
+
+  return response.json();
+}
+
 export default definePluginEntry({
   id: "literature",
   name: "Literature Research",
-  description: "Plan, search, enrich, ingest, retrieve, summarize, synthesize, and export academic papers.",
+  description: "Search, enrich, ingest, retrieve, summarize, synthesize, and export academic papers.",
   register(api) {
     const backendUrl = resolveBackendUrl(api.pluginConfig);
-
-    api.registerTool({
-      name: "literature_plan",
-      description: "Create a structured literature retrieval plan from a natural-language request.",
-      parameters: Type.Object({
-        query: Type.String(),
-        year_from: Type.Optional(Type.Number()),
-        year_to: Type.Optional(Type.Number()),
-        sources: Type.Optional(Type.Array(Type.String())),
-        limit: Type.Optional(Type.Number())
-      }),
-      async execute(_id, params) {
-        const data = await post(backendUrl, "/v1/plan", params);
-        return {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-        };
-      }
-    });
 
     api.registerTool({
       name: "literature_search",
@@ -193,6 +185,43 @@ export default definePluginEntry({
         const data = await post(backendUrl, "/v1/export", params);
         return {
           content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
+        };
+      }
+    });
+
+    api.registerTool({
+      name: "literature_get_run",
+      description: "Retrieve stored search results for a previous run_id. Use this to fetch raw paper data before formatting or summarizing locally.",
+      parameters: Type.Object({
+        run_id: Type.String()
+      }),
+      async execute(_id, params) {
+        const data = await get(backendUrl, `/v1/runs/${encodeURIComponent(params.run_id)}`);
+        return {
+          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
+        };
+      }
+    });
+
+    api.registerTool({
+      name: "literature_get_papers",
+      description: "Retrieve paper records by their identifiers. Use this to fetch raw paper data before formatting or summarizing locally.",
+      parameters: Type.Object({
+        paper_ids: Type.Array(Type.String())
+      }),
+      async execute(_id, params) {
+        const papers: unknown[] = [];
+        const errors: string[] = [];
+        for (const paperId of params.paper_ids) {
+          try {
+            const paper = await get(backendUrl, `/v1/papers/${encodeURIComponent(paperId)}`);
+            papers.push(paper);
+          } catch (e) {
+            errors.push(`${paperId}: ${String(e)}`);
+          }
+        }
+        return {
+          content: [{ type: "text", text: JSON.stringify({ papers, errors }, null, 2) }]
         };
       }
     });

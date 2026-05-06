@@ -8,13 +8,14 @@
         "tools": {
           "allow": [
             "literature",
-            "literature_plan",
             "literature_search",
             "literature_enrich",
             "literature_ingest_pdf",
             "literature_summarize",
             "literature_synthesize",
             "literature_export",
+            "literature_get_run",
+            "literature_get_papers",
             "session_status"
           ],
           "deny": [
@@ -29,11 +30,10 @@
       },
       {
         "id": "literature-planner",
-        "name": "Literature Planner",
+        "name": "Literature Planner (deprecated — use the literature agent with built-in planning)",
         "skills": ["literature_research"],
         "tools": {
           "allow": [
-            "literature_plan",
             "session_status"
           ],
           "deny": [
