@@ -3,6 +3,7 @@ from __future__ import annotations
 import uvicorn
 from fastapi import FastAPI
 
+from literature_backend.api.routes_downloads import router as downloads_router
 from literature_backend.api.routes_enrich import router as enrich_router
 from literature_backend.api.routes_export import router as export_router
 from literature_backend.api.routes_fulltext import router as fulltext_router
@@ -22,6 +23,7 @@ app = FastAPI(
     description="Backend API for the OpenClaw literature research agent.",
 )
 
+app.include_router(downloads_router)
 app.include_router(search_router)
 app.include_router(plan_router)
 app.include_router(enrich_router)

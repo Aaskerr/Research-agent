@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-ExportFormat = Literal["markdown", "csv", "bibtex", "ris", "json", "zotero_json"]
+ExportFormat = Literal["bibtex", "ris", "zotero_json"]
 
 
 class ExportRequest(BaseModel):
@@ -12,10 +12,12 @@ class ExportRequest(BaseModel):
     paper_ids: list[str] | None = None
     format: ExportFormat = "markdown"
     include_synthesis: bool = False
+    save_download: bool = False
 
 
 class ExportResponse(BaseModel):
     filename: str
     media_type: str
     content: str
+    download_url: str | None = None
     warnings: list[str] = Field(default_factory=list)

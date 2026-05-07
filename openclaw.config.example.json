@@ -11,11 +11,10 @@
             "literature_search",
             "literature_enrich",
             "literature_ingest_pdf",
-            "literature_summarize",
-            "literature_synthesize",
+            "literature_cluster_papers",
             "literature_export",
-            "literature_get_run",
             "literature_get_papers",
+            "literature_save_download",
             "session_status"
           ],
           "deny": [
@@ -76,7 +75,7 @@
             "literature_ingest_pdf",
             "literature_ingest_fulltext",
             "literature_rag_query",
-            "literature_summarize",
+            "literature_get_papers",
             "session_status"
           ],
           "deny": [
@@ -95,8 +94,7 @@
         "skills": ["literature_research"],
         "tools": {
           "allow": [
-            "literature_summarize",
-            "literature_synthesize",
+            "literature_cluster_papers",
             "literature_export",
             "session_status"
           ],

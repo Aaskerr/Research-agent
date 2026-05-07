@@ -64,17 +64,7 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/health
 
 ### 4. 直接调用几个基础 API
 
-先调用检索计划接口：
-
-```powershell
-Invoke-RestMethod `
-  -Method Post `
-  -Uri http://127.0.0.1:8000/v1/plan `
-  -ContentType 'application/json; charset=utf-8' `
-  -Body '{"query":"Find recent multi-agent RAG papers for medical question answering","limit":10}'
-```
-
-再调用检索接口：
+先调用检索接口：
 
 ```powershell
 Invoke-RestMethod `
@@ -238,12 +228,11 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/health
 然后在 OpenClaw Dashboard 中发送类似请求：
 
 ```text
-Find papers from 2021 to 2026 about multi-agent RAG for medical question answering, then export the results as Markdown.
+Find papers from 2021 to 2026 about multi-agent RAG for medical question answering, then export the results as BibTeX.
 ```
 
 如果插件正常加载，OpenClaw 至少应该能够调用：
 
-- `literature_plan`
 - `literature_search`
 - `literature_export`
 
@@ -293,6 +282,52 @@ ghcr.io/openclaw/openclaw@sha256:1e6e1b562bbaa4816005f7a379fe2f5bc894289a08c0631
 - `openclaw-tasks`
 
 这样可以避免 Windows 下大量小文件导致的启动慢问题。
+
+### 0. 首次使用：准备 `.openclaw-docker` 目录
+
+`.openclaw-docker/` 目录是 Docker 启动所必需的，但它**被 gitignore 排除**，从仓库 clone 后不存在。首次启动前需要创建目录并放入以下三个文件。
+
+**第一步**：创建目录和环境变量文件：
+
+```powershell
+New-Item -ItemType Directory -Path ".openclaw-docker" -Force
+
+@"
+PACKY_API_KEY=你的-packy-api-key
+OPENCLAW_GATEWAY_TOKEN=你的-gateway-token
+"@ | Out-File -FilePath ".openclaw-docker/.env" -Encoding utf8
+```
+
+**第二步**：创建配置渲染脚本：
+
+```powershell
+@'
+import fs from "node:fs";
+
+const templatePath = "/home/node/.openclaw/openclaw.template.json";
+const outputPath = "/home/node/.openclaw/openclaw.json";
+let content = fs.readFileSync(templatePath, "utf8");
+
+for (const key of ["PACKY_API_KEY", "OPENCLAW_GATEWAY_TOKEN"]) {
+  content = content.replaceAll(`$${"{"}${key}}`, process.env[key] ?? "");
+}
+
+fs.writeFileSync(outputPath, content, "utf8");
+'@ | Out-File -FilePath ".openclaw-docker/render-config.mjs" -Encoding utf8 -NoNewline
+```
+
+**第三步**：创建 Agent 配置模板。可以复制仓库自带的 `openclaw.config.example.json` 作为起点，再修改以下内容：
+
+```powershell
+Copy-Item "openclaw.config.example.json" ".openclaw-docker/openclaw.template.json"
+```
+
+然后编辑 `.openclaw-docker/openclaw.template.json`，做以下修改：
+- `models.providers.packyapi.apiKey` 的值改为 `"${PACKY_API_KEY}"`
+- gateway auth token 的值改为 `"${OPENCLAW_GATEWAY_TOKEN}"`
+- 插件 `backendUrl` 从 `http://127.0.0.1:8000` 改为 `http://literature-backend:8000`
+
+以上三个文件准备好后即可启动。`.openclaw-docker/` 下的其他所有内容（如 `openclaw.json`、`agents/`、`workspace/`、`extensions/` 等）都是首次运行时由 OpenClaw 自动生成的。
 
 ### 1. 启动前先配置密钥
 
@@ -426,11 +461,11 @@ Gateway 容器启动时会运行 `render-config.mjs`，把模板渲染为 `.open
   - `plugins list` 中能看到 `literature`
   - `gateway status` 能探测到 Gateway
 - 可选 API 检查：
-  - `POST /v1/plan`
   - `POST /v1/search`
   - `POST /v1/enrich`
   - `POST /v1/ingest-pdf`
   - `POST /v1/export`
+  - `POST /v1/downloads/save`
 
 ## 七、当前插件暴露的工具
 
@@ -442,15 +477,17 @@ openclaw-literature-plugin/
 
 当前插件暴露：
 
-- `literature_plan`
 - `literature_search`
 - `literature_enrich`
-- `literature_ingest_pdf`
 - `literature_summarize`
 - `literature_synthesize`
+- `literature_ingest_pdf`
 - `literature_ingest_fulltext`
 - `literature_rag_query`
 - `literature_export`
+- `literature_get_run`
+- `literature_get_papers`
+- `literature_save_download`
 
 本地 OpenClaw 运行时，可使用 `openclaw.config.example.json` 作为受限 agent 配置模板。
 Docker 运行时，插件后端地址通过 `.openclaw-docker/openclaw.template.json` 配置。

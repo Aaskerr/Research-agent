@@ -39,21 +39,22 @@ openclaw-literature-plugin  ──HTTP──▶  literature_backend (FastAPI :80
 - **环境配置**: `config.py` 中 `Settings` dataclass，统一读取环境变量
 - **依赖注入**: `dependencies.py` 工厂模式 + `@lru_cache` 单例
 
-### API 路由（12 个模块，前缀 `/v1`）
+### API 路由（13 个模块，前缀 `/v1`）
 
 | 路由文件 | 端点 | 功能 |
 |---|---|---|
 | `routes_search` | `POST /v1/search`, `GET /v1/runs/{run_id}` | 多源学术论文检索与排名 |
-| `routes_plan` | `POST /v1/plan` | 将自然语言请求转化为结构化检索计划 |
 | `routes_enrich` | `POST /v1/enrich` | 通过 Crossref/PubMed/Europe PMC/Unpaywall 补充元数据 |
 | `routes_papers` | `GET /v1/papers/{paper_id}`, `POST /v1/summarize` | 单篇论文查询、批量摘要 |
 | `routes_synthesis` | `POST /v1/synthesize` | 从选中论文生成结构化文献综述 |
-| `routes_export` | `POST /v1/export` | 导出为 Markdown/CSV/BibTeX/RIS/JSON/Zotero JSON |
+| `routes_export` | `POST /v1/export` | 将论文导出为 Markdown/CSV/BibTeX/RIS/JSON/Zotero JSON，支持 `save_download` 直接落盘返回下载链接 |
 | `routes_fulltext` | `POST /v1/fulltext/ingest`, `POST /v1/ingest-pdf`, `GET /v1/fulltext/{paper_id}` | PDF 全文摄入、分块、嵌入存储 |
 | `routes_rag` | `POST /v1/rag/query` | 基于已摄入全文的 RAG 问答 |
 | `routes_projects` | `POST/GET /v1/projects/*` | 论文项目管理（创建、添加论文、成员管理） |
 | `routes_tracking` | `POST/GET/POST /v1/tracking/*` | 文献追踪订阅（定期自动检索新论文） |
 | `routes_zotero` | `POST /v1/zotero/sync` | Zotero 文献库同步 |
+| `routes_downloads` | `POST /v1/downloads/save`, `GET /v1/downloads/{filename}` | 通用文件托管：Agent 产生的任意文本落地为可下载文件 |
+| `routes_plan` | `POST /v1/plan` | 将自然语言请求转化为结构化检索计划（后端保留，插件不再注册） |
 | `main.py` | `GET /health` | 健康检查 |
 
 ### 服务层（核心业务逻辑）
@@ -71,6 +72,7 @@ openclaw-literature-plugin  ──HTTP──▶  literature_backend (FastAPI :80
 | `ProjectService` | 论文集合的 CRUD 管理 |
 | `TrackingService` | 创建/管理文献追踪订阅，定时执行（Celery Beat，每 30 分钟） |
 | `ZoteroSyncService` | Zotero 库同步（API Key 认证） |
+| `DownloadService` | 通用文件托管：安全校验文件名、写入 `downloads/` 目录、MIME 类型推断、文件下载 |
 
 ### 外部源客户端（`services/clients/`，统一抽象基类 `LiteratureClient`）
 - **OpenAlex** — 开放学术数据库
@@ -102,7 +104,7 @@ openclaw-literature-plugin  ──HTTP──▶  literature_backend (FastAPI :80
 ### 插件结构
 ```
 openclaw-literature-plugin/
-├── index.ts                  # 插件入口，注册 9 个 literature_* 工具
+├── index.ts                  # 插件入口，注册 11 个 literature_* 工具
 ├── openclaw.plugin.json      # 插件声明 + configSchema
 ├── package.json              # 依赖与兼容性声明
 └── skills/
@@ -110,22 +112,24 @@ openclaw-literature-plugin/
         └── SKILL.md          # 文献研究技能工作流
 ```
 
-### 注册的工具（9 个，全部转发到后端）
+### 注册的工具（11 个）
 
 | 工具名 | 后端端点 | 功能 |
 |---|---|---|
-| `literature_plan` | `POST /v1/plan` | 创建结构化检索计划 |
 | `literature_search` | `POST /v1/search` | 多源论文检索 |
 | `literature_enrich` | `POST /v1/enrich` | 补充论文元数据 |
 | `literature_ingest_pdf` | `POST /v1/ingest-pdf` | 通过论文 ID 获取并摄入 OA PDF |
 | `literature_ingest_fulltext` | `POST /v1/fulltext/ingest` | 直接摄入全文文本或指定 PDF URL |
 | `literature_rag_query` | `POST /v1/rag/query` | 基于全文块的 RAG 问答 |
-| `literature_summarize` | `POST /v1/summarize` | 结构化论文摘要 |
+| `literature_summarize` | `POST /v1/summarize` | 结构化论文摘要（仅启发式；LLM 摘要由 Agent 自行完成） |
 | `literature_synthesize` | `POST /v1/synthesize` | 文献综述生成 |
-| `literature_export` | `POST /v1/export` | 多格式导出 |
+| `literature_export` | `POST /v1/export` | 严格格式导出（BibTeX/RIS/Zotero JSON）；支持 `save_download` 直接落盘 |
+| `literature_get_run` | `GET /v1/runs/{run_id}` | 获取历史检索结果原始 JSON，供 Agent 自行格式化 |
+| `literature_get_papers` | `GET /v1/papers/{paper_id}` | 按 ID 获取论文原始数据 |
+| `literature_save_download` | `POST /v1/downloads/save` | 将 Agent 生成的任意文本保存为可下载文件 |
 
 ### 技能工作流（SKILL.md）
-定义文献研究的标准流程：`plan → search → enrich → summarize → synthesize → export`，含去重、排名、来源标注等指引。
+定义文献研究的标准流程和工具选择决策树，Agent 自行规划查询和生成摘要/格式化，仅对必须后端能力（搜索、增补、PDF 解析、严格格式导出、文件托管）调用工具。
 
 ---
 

@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import re
+from typing import TYPE_CHECKING
 
 from literature_backend.schemas.export import ExportRequest, ExportResponse
 from literature_backend.schemas.paper import Paper
@@ -11,17 +12,22 @@ from literature_backend.schemas.synthesis import SynthesisRequest
 from literature_backend.services.repositories.base import LiteratureRepository
 from literature_backend.services.synthesizer import SynthesisService
 
+if TYPE_CHECKING:
+    from literature_backend.services.downloads import DownloadService
+
 
 class ExportService:
     def __init__(
         self,
         repository: LiteratureRepository,
         synthesis_service: SynthesisService,
+        download_service: DownloadService | None = None,
     ) -> None:
         self.repository = repository
         self.synthesis_service = synthesis_service
+        self.download_service = download_service
 
-    def export(self, request: ExportRequest) -> ExportResponse:
+    def export(self, request: ExportRequest, base_url: str = "") -> ExportResponse:
         papers = self._resolve_papers(request)
         if request.format == "markdown":
             content = self._markdown(papers, request)
@@ -42,10 +48,24 @@ class ExportService:
             content = self._json(papers)
             media_type = "application/json; charset=utf-8"
 
+        download_url: str | None = None
+        if request.save_download and self.download_service is not None:
+            try:
+                safe_name, _, _, _ = self.download_service.save(
+                    filename=f"literature_export.{request.format}",
+                    content=content,
+                    media_type=media_type,
+                )
+                if base_url:
+                    download_url = f"{base_url}/v1/downloads/{safe_name}"
+            except ValueError:
+                pass
+
         return ExportResponse(
             filename=f"literature_export.{request.format}",
             media_type=media_type,
             content=content,
+            download_url=download_url,
             warnings=[],
         )
 

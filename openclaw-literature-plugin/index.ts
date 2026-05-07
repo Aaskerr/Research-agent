@@ -41,13 +41,13 @@ async function get(baseUrl: string, path: string) {
 export default definePluginEntry({
   id: "literature",
   name: "Literature Research",
-  description: "Search, enrich, ingest, retrieve, summarize, synthesize, and export academic papers.",
+  description: "Search, enrich, ingest, retrieve, cluster, export, and deliver academic papers.",
   register(api) {
     const backendUrl = resolveBackendUrl(api.pluginConfig);
 
     api.registerTool({
       name: "literature_search",
-      description: "Search academic papers from scholarly sources and return ranked results.",
+      description: "Search academic papers from scholarly sources and return ranked results. Start with a specific query; if no results or too few, broaden and retry. Search ONE query at a time — do NOT fire multiple searches in parallel. Stop once you have enough papers.",
       parameters: Type.Object({
         query: Type.String(),
         year_from: Type.Optional(Type.Number()),
@@ -80,24 +80,8 @@ export default definePluginEntry({
     });
 
     api.registerTool({
-      name: "literature_summarize",
-      description: "Summarize selected papers with structured fields and evidence.",
-      parameters: Type.Object({
-        paper_ids: Type.Array(Type.String()),
-        summary_level: Type.Optional(Type.String()),
-        prefer_llm: Type.Optional(Type.Boolean())
-      }),
-      async execute(_id, params) {
-        const data = await post(backendUrl, "/v1/summarize", params);
-        return {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-        };
-      }
-    });
-
-    api.registerTool({
-      name: "literature_synthesize",
-      description: "Create a structured literature review from selected paper IDs.",
+      name: "literature_cluster_papers",
+      description: "Cluster selected papers by method, topic, and year. Returns clustering results and per-paper metadata summaries. Use the clusters as scaffolding to write your own literature review — do NOT use the markdown field from the response.",
       parameters: Type.Object({
         paper_ids: Type.Array(Type.String()),
         focus: Type.Optional(Type.String()),
@@ -167,16 +151,13 @@ export default definePluginEntry({
 
     api.registerTool({
       name: "literature_export",
-      description: "Export papers or a literature review to Markdown, CSV, BibTeX, RIS, or JSON.",
+      description: "Export paper records from the repository as BibTeX, RIS, or Zotero JSON. For Markdown, CSV, JSON, or your own generated content (reviews, summaries, analysis), use literature_save_download instead.",
       parameters: Type.Object({
         run_id: Type.Optional(Type.String()),
         paper_ids: Type.Optional(Type.Array(Type.String())),
         format: Type.Union([
-          Type.Literal("markdown"),
-          Type.Literal("csv"),
           Type.Literal("bibtex"),
           Type.Literal("ris"),
-          Type.Literal("json"),
           Type.Literal("zotero_json")
         ]),
         include_synthesis: Type.Optional(Type.Boolean())
@@ -190,29 +171,22 @@ export default definePluginEntry({
     });
 
     api.registerTool({
-      name: "literature_get_run",
-      description: "Retrieve stored search results for a previous run_id. Use this to fetch raw paper data before formatting or summarizing locally.",
-      parameters: Type.Object({
-        run_id: Type.String()
-      }),
-      async execute(_id, params) {
-        const data = await get(backendUrl, `/v1/runs/${encodeURIComponent(params.run_id)}`);
-        return {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-        };
-      }
-    });
-
-    api.registerTool({
       name: "literature_get_papers",
-      description: "Retrieve paper records by their identifiers. Use this to fetch raw paper data before formatting or summarizing locally.",
+      description: "Retrieve paper data by run_id (fetch all papers from a previous search) or paper_ids (fetch specific papers by ID). Use this to get raw paper JSON before formatting or summarising yourself.",
       parameters: Type.Object({
-        paper_ids: Type.Array(Type.String())
+        run_id: Type.Optional(Type.String()),
+        paper_ids: Type.Optional(Type.Array(Type.String()))
       }),
       async execute(_id, params) {
+        if (params.run_id) {
+          const data = await get(backendUrl, `/v1/runs/${encodeURIComponent(params.run_id)}`);
+          return {
+            content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
+          };
+        }
         const papers: unknown[] = [];
         const errors: string[] = [];
-        for (const paperId of params.paper_ids) {
+        for (const paperId of (params.paper_ids ?? [])) {
           try {
             const paper = await get(backendUrl, `/v1/papers/${encodeURIComponent(paperId)}`);
             papers.push(paper);
@@ -223,6 +197,56 @@ export default definePluginEntry({
         return {
           content: [{ type: "text", text: JSON.stringify({ papers, errors }, null, 2) }]
         };
+      }
+    });
+
+    api.registerTool({
+      name: "literature_save_download",
+      description: "Save any text content (summaries, reviews, analysis, formatted exports) as a downloadable file. Returns a download_url. Use 'MEDIA: <download_url>' in your reply to deliver the file as a native attachment on any channel. Do NOT use write or exec for saving files.",
+      parameters: Type.Object({
+        filename: Type.String(),
+        content: Type.String(),
+        media_type: Type.Optional(Type.String())
+      }),
+      async execute(_id, params) {
+        const data = await post(backendUrl, "/v1/downloads/save", params);
+        data.download_url = `http://127.0.0.1:18789/literature/downloads/${encodeURIComponent(data.filename)}`;
+        return {
+          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
+        };
+      }
+    });
+
+    api.registerHttpRoute({
+      path: "/literature/downloads/",
+      auth: "plugin",
+      match: "prefix",
+      handler: async (_req, res) => {
+        const rawUrl = _req.url ?? "";
+        const filename = rawUrl.replace(/^\/literature\/downloads\//, "");
+        if (!filename) {
+          res.statusCode = 400;
+          res.end("missing filename");
+          return true;
+        }
+        try {
+          const upstream = await fetch(`${backendUrl}/v1/downloads/${encodeURIComponent(filename)}`);
+          if (!upstream.ok) {
+            res.statusCode = upstream.status;
+            res.end("file not found");
+            return true;
+          }
+          const contentType = upstream.headers.get("content-type") ?? "application/octet-stream";
+          res.setHeader("content-type", contentType);
+          res.setHeader("content-disposition", `attachment; filename="${filename}"`);
+          const buf = Buffer.from(await upstream.arrayBuffer());
+          res.end(buf);
+          return true;
+        } catch {
+          res.statusCode = 502;
+          res.end("backend unavailable");
+          return true;
+        }
       }
     });
   }

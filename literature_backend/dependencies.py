@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from literature_backend.config import settings
 from literature_backend.services.chunking import TextChunker
@@ -14,6 +15,7 @@ from literature_backend.services.clients.semantic_scholar import SemanticScholar
 from literature_backend.services.clients.unpaywall import UnpaywallClient
 from literature_backend.services.clients.zotero import ZoteroClient
 from literature_backend.services.dedup import PaperDeduplicator
+from literature_backend.services.downloads import DownloadService
 from literature_backend.services.embeddings import EmbeddingService
 from literature_backend.services.enricher import EnrichmentService
 from literature_backend.services.exporter import ExportService
@@ -123,7 +125,11 @@ def get_synthesis_service() -> SynthesisService:
 
 @lru_cache
 def get_export_service() -> ExportService:
-    return ExportService(repository=get_repository(), synthesis_service=get_synthesis_service())
+    return ExportService(
+        repository=get_repository(),
+        synthesis_service=get_synthesis_service(),
+        download_service=get_downloads_service(),
+    )
 
 
 @lru_cache
@@ -201,3 +207,8 @@ def get_zotero_sync_service() -> ZoteroSyncService:
             api_key=settings.zotero_api_key,
         ),
     )
+
+
+@lru_cache
+def get_downloads_service() -> DownloadService:
+    return DownloadService(download_dir=Path("downloads"))

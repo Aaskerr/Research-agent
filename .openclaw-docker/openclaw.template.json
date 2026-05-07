@@ -1,0 +1,98 @@
+{
+  "gateway": {
+    "mode": "local",
+    "bind": "lan",
+    "auth": {
+      "mode": "token",
+      "token": "${OPENCLAW_GATEWAY_TOKEN}"
+    },
+    "controlUi": {
+      "allowedOrigins": [
+        "http://127.0.0.1:18789",
+        "http://localhost:18789"
+      ]
+    }
+  },
+  "models": {
+    "mode": "merge",
+    "providers": {
+      "packyapi": {
+        "api": "openai-responses",
+        "baseUrl": "https://www.packyapi.com/v1",
+        "apiKey": "${PACKY_API_KEY}",
+        "models": [
+          {
+            "id": "gpt-5.4",
+            "name": "Packy GPT-5.4"
+          }
+        ]
+      },
+      "deepseek": {
+        "api": "openai-completions",
+        "baseUrl": "https://api.deepseek.com",
+        "apiKey": "${DEEPSEEK_API_KEY}",
+        "models": [
+          {
+            "id": "deepseek-v4-pro",
+            "name": "Deepseek V4 Pro"
+          },
+          {
+            "id": "deepseek-v4-flash",
+            "name": "Deepseek V4 Flash"
+          }
+        ]
+      }
+    }
+  },
+  "agents": {
+    "defaults": {
+      "model": {
+        "primary": "deepseek/deepseek-v4-pro"
+      },
+      "heartbeat": {
+        "every": "0m"
+      }
+    },
+    "list": [
+      {
+        "id": "literature",
+        "name": "Literature Research Agent",
+        "tools": {
+          "allow": [
+            "literature_search",
+            "literature_cluster_papers",
+            "literature_ingest_fulltext",
+            "literature_rag_query",
+            "literature_export",
+            "literature_enrich",
+            "literature_ingest_pdf",
+            "literature_get_papers",
+            "literature_save_download",
+            "session_status"
+          ],
+          "deny": [
+            "exec",
+            "process",
+            "browser",
+            "write",
+            "edit",
+            "apply_patch"
+          ]
+        }
+      }
+    ]
+  },
+  "plugins": {
+    "allow": [
+      "literature"
+    ],
+    "entries": {
+      "literature": {
+        "enabled": true,
+        "config": {
+          "backendUrl": "http://literature-backend:8000"
+        }
+      }
+    }
+  }
+}
