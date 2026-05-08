@@ -7,4 +7,4 @@ ENV UV_CACHE_DIR=/tmp/.uv-cache \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
 
-CMD ["sh", "-lc", "uv sync --frozen && uv run uvicorn literature_backend.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-lc", "uv sync && uv run uvicorn literature_backend.main:app --host 0.0.0.0 --port 8000"]

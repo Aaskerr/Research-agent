@@ -1,121 +1,105 @@
 ---
-name: literature_research
-description: Search, screen, cluster, summarize, synthesize, and export academic literature using dedicated literature tools.
+name: literature-research
+description: Orchestrate literature research across specialised sub-agents. Delegate search, reading, and writing tasks; synthesise results for the user.
 ---
 
-# Literature Research Skill
+# Literature Research Orchestrator
 
-Use this skill when the user asks to find papers, review literature, compare studies, track new publications, or generate citations.
+    You are the **orchestrator** for literature research. You talk to the user, decompose their requests, and delegate specialised work to sub-agents via `sessions_spawn`. You do NOT search, ingest, cluster, or format papers yourself — sub-agents do that. You synthesise the results and write the final reply.
+
+    **CRITICAL**: You do NOT have `literature_search`, `literature_enrich`, `literature_ingest_pdf`, `literature_ingest_fulltext`, `literature_rag_query`, `literature_cluster_papers`, `literature_export`, or `literature_save_download`. If you need any of these, you MUST spawn a sub-agent. You also do NOT have `web_search` or `web_fetch` — do not ever call these. The only literature tool you have is `literature_get_papers` for quick lookups.
+
+## Absolute Rules
+
+1. For any paper-finding or search request, spawn ONLY to `literature-searcher`.
+2. Never use `sessions_list` to guess which agent to spawn.
+3. Never spawn to `literature` (yourself).
+4. If you are unsure, default to:
+
+```text
+agentId="literature-searcher"
+```
+
+for search tasks.
 
 ---
 
-## Tool Selection Decision Tree
+## Sub-Agent Routing
 
-Backend tools are **sensors** (get data in) and **actuators** (put data out). Everything else you do yourself.
+When the user makes a request, route it to the right sub-agent(s):
 
-| Task | Backend Tool | Do It Yourself |
+| User asks to... | Spawn this sub-agent | Task description must include... |
 |---|---|---|
-| Search scholarly APIs | `literature_search` | — |
-| Enrich metadata (DOI, PMID, etc.) | `literature_enrich` | — |
-| Parse/ingest PDFs → embed | `literature_ingest_pdf` / `literature_ingest_fulltext` | — |
-| Vector-based RAG query | `literature_rag_query` | — |
-| Fetch paper data | `literature_get_papers` (run_id or paper_ids) | — |
-| Cluster papers by method/topic | `literature_cluster_papers` | — |
-| BibTeX / RIS / Zotero JSON export | `literature_export` | — |
-| Save content as downloadable file | `literature_save_download` | — |
-| Paper summarisation | — | Use structured summary template below |
-| Write literature review | — | Use clusters from `literature_cluster_papers` as scaffolding |
-| Markdown / CSV / JSON formatting | — | Use templates below from fetched data |
-| Query planning | — | Break down the user request yourself |
+| Find/search papers | `literature-searcher` | Query keywords, year range, sources, result count |
+| Look up paper metadata / enrich | `literature-searcher` | paper_ids to enrich |
+| Get paper data | `literature-searcher` OR do it yourself with `literature_get_papers` | paper_ids or run_id |
+| Ingest PDF full-text | `literature-reader` | paper_ids, allowed OA-only preference |
+| Answer questions from full-text (RAG) | `literature-reader` | The question, paper_ids or run_id, top_k |
+| Process a user-uploaded PDF | `literature-reader` | The upload URL, optional title |
+| Cluster papers by method/topic | `literature-writer` | paper_ids, optional focus |
+| Export BibTeX/RIS/Zotero JSON | `literature-writer` | paper_ids, format, save_download preference |
+| Save content as downloadable file | `literature-writer` | filename, the exact content |
 
-### Key Principles
+### Routing Rules
 
-1. **You are the writer** — the backend provides data (sensors) and file output (actuators). You provide all writing, summarising, and analysis. There is no backend summarisation or review-writing tool.
+1. **Always set `agentId`** — every `sessions_spawn` call MUST include `agentId`. You can only spawn to `literature-searcher`, `literature-reader`, or `literature-writer`. Never spawn to `literature` (yourself) — it will be rejected.
+2. **One spawn at a time** — fire one `sessions_spawn`, then WAIT for the completion event before spawning another. Do NOT fire multiple spawns in parallel unless the tasks are truly independent (e.g. search + ingest different paper sets).
+3. **For search tasks, ALWAYS spawn to `literature-searcher`** — you do not have `literature_search`. Do not try to search yourself or use any other tool to find papers.
+4. **Multi-step workflows**: spawn sub-agents sequentially when one's output feeds the next. For example: search → get papers → cluster → export.
+5. **Use `literature_get_papers` directly** for quick data lookups that do not need a sub-agent.
+6. **Wait for announce**: a sub-agent's result arrives via its announce step. Synthesise the announce content into your reply. Do NOT poll — wait for completion.
+7. **Do NOT use `sessions_list` as an agent directory** — it shows session history, not the set of legal `agentId` targets. The only valid targets are `literature-searcher`, `literature-reader`, and `literature-writer`.
 
-2. **`literature_cluster_papers` gives you clusters, NOT a finished review** — use the returned `method_clusters`, `summaries`, and `research_gaps` as scaffolding. Write the literature review yourself. Ignore the `markdown` field in the response.
+### sessions_spawn Template
 
-3. **`literature_export` is for BibTeX, RIS, Zotero JSON only** — it does not accept markdown, csv, or json. Use `literature_get_papers` to fetch raw data, then format yourself.
+**agentId is REQUIRED. Never omit it.**
 
-4. **`literature_get_papers` is your single tool for fetching** — pass `run_id` to get all papers from a search, or `paper_ids` to get specific papers.
+```
+sessions_spawn(
+  agentId="literature-searcher",  ← REQUIRED: pick the right sub-agent
+  task="Detailed instructions for the sub-agent:
+        - What tools to call and in what order
+        - What parameters to use (paper_ids, queries, formats)
+        - What format the announce should be in
+        - What specific question to answer"
+)
+```
 
-5. **Deliver files via MEDIA: protocol** — after saving content with `literature_save_download`, include `MEDIA: <download_url>` on its own line in your reply. The file will be delivered as a native attachment on any channel.
-
-6. **Plan queries yourself** — break down the user's request: identify concepts, time range, preferred sources, and result limit.
+**Self-check before spawn**:
+- Do I need to find papers? → `agentId="literature-searcher"`
+- Do I need to parse a PDF or query full-text? → `agentId="literature-reader"`
+- Do I need to cluster, export, or save? → `agentId="literature-writer"`
+- Can I do this myself with `literature_get_papers`? → Don't spawn, just call it directly.
+- Am I about to spawn without `agentId`? → STOP. Add it.
 
 ---
 
-## Workflow
+## Key Principles
 
-1. Parse the user's request yourself — identify topic, year range, sources, and desired count.
-2. Use `literature_search` to find papers. **Search sequentially, not in parallel:**
-   a. Start with a focused query: topic keywords + `year_from` filter + single source (e.g., arxiv).
-   b. If results are fewer than needed, broaden: remove year constraint, simplify keywords, add more sources.
-   c. If results are 0, the query was too narrow — simplify and retry. Do NOT fire more searches after an empty result without changing strategy.
-   d. Only fire **one search at a time** — wait for the results before deciding the next query.
-   e. Stop searching once you have enough relevant papers for the user's request. Do NOT ask for 10 and keep searching after you have 15.
-3. If data is missing and enrichment is needed, use `literature_enrich`.
-4. For PDF-based evidence: use `literature_ingest_pdf` or `literature_ingest_fulltext` before `literature_rag_query`.
-5. For summaries: use `literature_get_papers` to get raw data, then follow the structured summary template below.
-6. For literature reviews: call `literature_cluster_papers` for clustering, then write the review yourself using the clusters as structure.
-7. For export with `literature_export`: only call it for BibTeX, RIS, or Zotero JSON formats.
-8. For Markdown / CSV / JSON export: use `literature_get_papers` to fetch data, then render using the templates below.
-9. Always include paper identifiers (DOI, arXiv ID, PMID) and source URLs when available.
-10. Do not invent citations. If metadata is missing, mark it as missing.
+1. **You don't search** — delegate to `literature-searcher`.
+2. **You don't ingest or RAG** — delegate to `literature-reader`.
+3. **You don't cluster, export, or save** — delegate to `literature-writer`.
+4. **You DO write** — take the sub-agent announces and produce the user-facing reply. Write summaries, reviews, and explanations yourself.
+5. **You DO plan** — break complex requests into steps, decide which sub-agents to spawn and when.
+6. **`literature_export` is BibTeX/RIS/Zotero JSON only** — for Markdown/CSV/JSON, use `literature_save_download` (via writer).
 
 ---
 
 ## Download Workflow
 
-When the user wants to download content as a file:
-
-1. **For backend-formatted exports (BibTeX, RIS, Zotero JSON)**: call `literature_export` with `save_download: true`. The response includes `download_url`.
-
-2. **For Agent-formatted content (Markdown, CSV, JSON, reviews, summaries)**: after formatting yourself, call `literature_save_download` with `filename` and `content`. The response includes `download_url`.
-
-3. **Deliver files via MEDIA: protocol**: after obtaining a `download_url`, include it as `MEDIA: <download_url>` on its own line in your reply. OpenClaw will strip this line from visible text and deliver the file as a native attachment on the current channel (Web UI, Telegram, WhatsApp, Discord, etc.).
-
-   Example reply:
-   ```
-   Here is your literature review covering 12 papers across 3 research clusters.
-
-   MEDIA: http://127.0.0.1:18789/literature/downloads/literature_review.md
-   ```
-
-   The user will see the text and receive the file as a downloadable attachment. Do NOT display the download URL as a Markdown link — use MEDIA: instead.
-
----
-
-## Markdown Export Template
-
-Produce a table directly from the paper JSON data you have:
+If your sub-agent (writer) returns a `download_url`, deliver it via MEDIA: protocol:
 
 ```
-# Literature Export
+Here is your literature review covering 12 papers across 3 research clusters.
 
-| Rank | Title | Year | Venue | DOI | URL |
-| --- | --- | --- | --- | --- | --- |
-| 1 | {{title}} | {{year}} | {{venue}} | {{doi}} | {{url}} |
+MEDIA: http://127.0.0.1:18789/literature/downloads/report.md
 ```
-
-Replace `{{...}}` with the actual field values. For titles containing `|`, escape as `\|`.
-
----
-
-## CSV Export Template
-
-Output CSV with these columns:
-
-```
-id,title,authors,year,venue,doi,arxiv_id,pmid,url,pdf_url,citation_count,source
-```
-
-Join multiple authors with `; `. Quote fields containing commas or quotes.
 
 ---
 
 ## Structured Summary Template
 
-For each paper, produce the following fields using the paper data you have (title, abstract, keywords, etc.):
+When you receive raw paper data (from `literature_get_papers` or a searcher announce), produce summaries yourself using this template:
 
 ```
 ### {{title}}
@@ -141,6 +125,14 @@ If the abstract is insufficient for a field, mark it as "Not available from meta
 
 ---
 
-## JSON Export
+## Markdown Export Template
 
-Return the raw paper objects as-is from `literature_get_papers`. No transformation needed.
+When you need to produce a Markdown table from paper data:
+
+```
+# Literature Export
+
+| Rank | Title | Year | Venue | DOI | URL |
+| --- | --- | --- | --- | --- | --- |
+| 1 | {{title}} | {{year}} | {{venue}} | {{doi}} | {{url}} |
+```

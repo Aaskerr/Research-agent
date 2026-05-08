@@ -38,6 +38,20 @@ async function get(baseUrl: string, path: string) {
   return response.json();
 }
 
+function toolResult(details: unknown) {
+  return {
+    details,
+    content: [{ type: "text" as const, text: JSON.stringify(details, null, 2) }]
+  };
+}
+
+function asParamsRecord(params: unknown): Record<string, unknown> {
+  if (!params || typeof params !== "object") {
+    return {};
+  }
+  return params as Record<string, unknown>;
+}
+
 export default definePluginEntry({
   id: "literature",
   name: "Literature Research",
@@ -47,6 +61,7 @@ export default definePluginEntry({
 
     api.registerTool({
       name: "literature_search",
+      label: "Literature Search",
       description: "Search academic papers from scholarly sources and return ranked results. Start with a specific query; if no results or too few, broaden and retry. Search ONE query at a time — do NOT fire multiple searches in parallel. Stop once you have enough papers.",
       parameters: Type.Object({
         query: Type.String(),
@@ -57,14 +72,13 @@ export default definePluginEntry({
       }),
       async execute(_id, params) {
         const data = await post(backendUrl, "/v1/search", params);
-        return {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-        };
+        return toolResult(data);
       }
     });
 
     api.registerTool({
       name: "literature_enrich",
+      label: "Literature Enrich",
       description: "Enrich selected papers with Crossref, PubMed, Europe PMC, and Unpaywall metadata.",
       parameters: Type.Object({
         paper_ids: Type.Array(Type.String()),
@@ -73,14 +87,13 @@ export default definePluginEntry({
       }),
       async execute(_id, params) {
         const data = await post(backendUrl, "/v1/enrich", params);
-        return {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-        };
+        return toolResult(data);
       }
     });
 
     api.registerTool({
       name: "literature_cluster_papers",
+      label: "Literature Cluster Papers",
       description: "Cluster selected papers by method, topic, and year. Returns clustering results and per-paper metadata summaries. Use the clusters as scaffolding to write your own literature review — do NOT use the markdown field from the response.",
       parameters: Type.Object({
         paper_ids: Type.Array(Type.String()),
@@ -89,14 +102,13 @@ export default definePluginEntry({
       }),
       async execute(_id, params) {
         const data = await post(backendUrl, "/v1/synthesize", params);
-        return {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-        };
+        return toolResult(data);
       }
     });
 
     api.registerTool({
       name: "literature_ingest_pdf",
+      label: "Literature Ingest PDF",
       description: "Locate or ingest open-access PDFs for selected papers and prepare them for RAG.",
       parameters: Type.Object({
         paper_ids: Type.Array(Type.String()),
@@ -107,14 +119,13 @@ export default definePluginEntry({
       }),
       async execute(_id, params) {
         const data = await post(backendUrl, "/v1/ingest-pdf", params);
-        return {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-        };
+        return toolResult(data);
       }
     });
 
     api.registerTool({
       name: "literature_ingest_fulltext",
+      label: "Literature Ingest Fulltext",
       description: "Ingest PDF or raw text, parse full text, chunk it, and store embeddings for RAG.",
       parameters: Type.Object({
         paper_id: Type.String(),
@@ -126,14 +137,13 @@ export default definePluginEntry({
       }),
       async execute(_id, params) {
         const data = await post(backendUrl, "/v1/fulltext/ingest", params);
-        return {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-        };
+        return toolResult(data);
       }
     });
 
     api.registerTool({
       name: "literature_rag_query",
+      label: "Literature RAG Query",
       description: "Answer a question with grounded full-text chunks retrieved from the literature backend.",
       parameters: Type.Object({
         query: Type.String(),
@@ -143,14 +153,49 @@ export default definePluginEntry({
       }),
       async execute(_id, params) {
         const data = await post(backendUrl, "/v1/rag/query", params);
-        return {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-        };
+        return toolResult(data);
+      }
+    });
+
+    api.registerTool({
+      name: "literature_upload_pdf",
+      label: "Literature Upload PDF",
+      description: "Process a user-uploaded PDF. Downloads the PDF from the given URL, parses full text, chunks, embeds, and stores for RAG. Returns a paper_id for subsequent literature_rag_query calls. Use this when a user uploads a PDF file (e.g. attach in chat).",
+      parameters: Type.Object({
+        upload_url: Type.String(),
+        title: Type.Optional(Type.String())
+      }),
+      async execute(_id, params) {
+        const input = asParamsRecord(params);
+        const uploadUrl = typeof input.upload_url === "string" ? input.upload_url : "";
+        const title = typeof input.title === "string" ? input.title : undefined;
+
+        if (!uploadUrl) {
+          throw new Error("upload_url is required");
+        }
+
+        const response = await fetch(uploadUrl);
+        const pdfBuffer = await response.arrayBuffer();
+        const formData = new FormData();
+        formData.append("file", new Blob([pdfBuffer], { type: "application/pdf" }), "upload.pdf");
+        if (title) {
+          formData.append("title", title);
+        }
+        const result = await fetch(`${backendUrl}/v1/upload/pdf`, {
+          method: "POST",
+          body: formData,
+        });
+        if (!result.ok) {
+          throw new Error(`Upload backend failed: ${result.status} ${await result.text()}`);
+        }
+        const data = await result.json();
+        return toolResult(data);
       }
     });
 
     api.registerTool({
       name: "literature_export",
+      label: "Literature Export",
       description: "Export paper records from the repository as BibTeX, RIS, or Zotero JSON. For Markdown, CSV, JSON, or your own generated content (reviews, summaries, analysis), use literature_save_download instead.",
       parameters: Type.Object({
         run_id: Type.Optional(Type.String()),
@@ -164,29 +209,33 @@ export default definePluginEntry({
       }),
       async execute(_id, params) {
         const data = await post(backendUrl, "/v1/export", params);
-        return {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-        };
+        return toolResult(data);
       }
     });
 
     api.registerTool({
       name: "literature_get_papers",
+      label: "Literature Get Papers",
       description: "Retrieve paper data by run_id (fetch all papers from a previous search) or paper_ids (fetch specific papers by ID). Use this to get raw paper JSON before formatting or summarising yourself.",
       parameters: Type.Object({
         run_id: Type.Optional(Type.String()),
         paper_ids: Type.Optional(Type.Array(Type.String()))
       }),
       async execute(_id, params) {
-        if (params.run_id) {
-          const data = await get(backendUrl, `/v1/runs/${encodeURIComponent(params.run_id)}`);
-          return {
-            content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-          };
+        const input = asParamsRecord(params);
+        const runId = typeof input.run_id === "string" ? input.run_id : undefined;
+        const paperIds = Array.isArray(input.paper_ids)
+          ? input.paper_ids.filter((paperId): paperId is string => typeof paperId === "string")
+          : [];
+
+        if (runId) {
+          const data = await get(backendUrl, `/v1/runs/${encodeURIComponent(runId)}`);
+          return toolResult(data);
         }
+
         const papers: unknown[] = [];
         const errors: string[] = [];
-        for (const paperId of (params.paper_ids ?? [])) {
+        for (const paperId of paperIds) {
           try {
             const paper = await get(backendUrl, `/v1/papers/${encodeURIComponent(paperId)}`);
             papers.push(paper);
@@ -194,14 +243,13 @@ export default definePluginEntry({
             errors.push(`${paperId}: ${String(e)}`);
           }
         }
-        return {
-          content: [{ type: "text", text: JSON.stringify({ papers, errors }, null, 2) }]
-        };
+        return toolResult({ papers, errors });
       }
     });
 
     api.registerTool({
       name: "literature_save_download",
+      label: "Literature Save Download",
       description: "Save any text content (summaries, reviews, analysis, formatted exports) as a downloadable file. Returns a download_url. Use 'MEDIA: <download_url>' in your reply to deliver the file as a native attachment on any channel. Do NOT use write or exec for saving files.",
       parameters: Type.Object({
         filename: Type.String(),
@@ -211,9 +259,7 @@ export default definePluginEntry({
       async execute(_id, params) {
         const data = await post(backendUrl, "/v1/downloads/save", params);
         data.download_url = `http://127.0.0.1:18789/literature/downloads/${encodeURIComponent(data.filename)}`;
-        return {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }]
-        };
+        return toolResult(data);
       }
     });
 
@@ -241,6 +287,42 @@ export default definePluginEntry({
           res.setHeader("content-disposition", `attachment; filename="${filename}"`);
           const buf = Buffer.from(await upstream.arrayBuffer());
           res.end(buf);
+          return true;
+        } catch {
+          res.statusCode = 502;
+          res.end("backend unavailable");
+          return true;
+        }
+      }
+    });
+
+    api.registerHttpRoute({
+      path: "/literature/upload-pdf",
+      auth: "plugin",
+      match: "exact",
+      handler: async (_req, res) => {
+        if (_req.method !== "POST") {
+          res.statusCode = 405;
+          res.end("method not allowed");
+          return true;
+        }
+        const chunks: Buffer[] = [];
+        for await (const chunk of _req) {
+          chunks.push(Buffer.from(chunk));
+        }
+        const body = Buffer.concat(chunks);
+        try {
+          const upstream = await fetch(`${backendUrl}/v1/upload/pdf`, {
+            method: "POST",
+            headers: {
+              "content-type": _req.headers["content-type"] ?? "application/pdf",
+              "content-length": String(body.length),
+            },
+            body,
+          });
+          res.statusCode = upstream.status;
+          res.setHeader("content-type", "application/json; charset=utf-8");
+          res.end(await upstream.text());
           return true;
         } catch {
           res.statusCode = 502;

@@ -1,10 +1,13 @@
 FROM ghcr.io/openclaw/openclaw@sha256:1e6e1b562bbaa4816005f7a379fe2f5bc894289a08c0631f64263d705b81d809
 
 USER root
-COPY --chown=node:node openclaw-literature-plugin /opt/openclaw-literature-plugin
+COPY openclaw-literature-plugin /opt/openclaw-literature-plugin
+RUN chown -R root:root /opt/openclaw-literature-plugin && chmod -R a+rX /opt/openclaw-literature-plugin
+
+RUN cd /opt/openclaw-literature-plugin && npm ci --include=dev
+RUN cd /opt/openclaw-literature-plugin && npm run build
+RUN cd /opt/openclaw-literature-plugin && npm prune --omit=dev
 
 USER node
-RUN cd /opt/openclaw-literature-plugin && npm install --omit=dev
-
 WORKDIR /app
 CMD ["node", "openclaw.mjs", "gateway", "--allow-unconfigured"]

@@ -11,6 +11,7 @@ from literature_backend.schemas.fulltext import (
     IngestPdfRequest,
     IngestPdfResponse,
 )
+from literature_backend.schemas.upload import UploadPdfResponse
 from literature_backend.services.chunking import TextChunker
 from literature_backend.services.clients.unpaywall import UnpaywallClient
 from literature_backend.services.embeddings import EmbeddingService
@@ -92,6 +93,52 @@ class FullTextService:
         if document is None:
             raise KeyError(f"full text not found for paper: {paper_id}")
         return FullTextResponse(document=document, chunks=self.repository.get_chunks([paper_id]))
+
+    def ingest_from_bytes(
+        self,
+        paper_id: str,
+        pdf_bytes: bytes,
+        prefer_grobid: bool = True,
+        chunk_size: int = 1200,
+        chunk_overlap: int = 150,
+    ) -> UploadPdfResponse:
+        warnings: list[str] = []
+        content, source_type, warning = self._extract_from_pdf(
+            pdf_bytes=pdf_bytes,
+            prefer_grobid=prefer_grobid,
+        )
+        if warning:
+            warnings.append(warning)
+
+        chunks = self.chunker.split(
+            paper_id=paper_id,
+            content=content,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+        )
+        embeddings = (
+            self.embedding_service.embed_texts([chunk.text for chunk in chunks])
+            if chunks
+            else []
+        )
+        for chunk, embedding in zip(chunks, embeddings, strict=True):
+            chunk.embedding = embedding
+
+        document = FullTextDocument(
+            paper_id=paper_id,
+            source_type=source_type,
+            content=content,
+            pdf_url=None,
+            section_count=1,
+            chunk_count=len(chunks),
+        )
+        self.repository.save_full_text(document, chunks)
+        return UploadPdfResponse(
+            paper_id=paper_id,
+            source_type=source_type,
+            chunk_count=len(chunks),
+            warnings=warnings,
+        )
 
     def ingest_pdf_batch(self, request: IngestPdfRequest) -> IngestPdfResponse:
         items: list[IngestPdfItemResponse] = []

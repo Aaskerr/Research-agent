@@ -83,7 +83,7 @@ services:
       - backend-uv-cache:/tmp/.uv-cache
       - backend-venv:/opt/literature-venv
     command: >
-      sh -lc "uv sync --frozen && uv run celery -A literature_backend.celery_app worker --loglevel=info"
+      sh -lc "uv sync && uv run celery -A literature_backend.celery_app worker --loglevel=info"
 
   celery-beat:
     image: research-agent-literature-backend:dev
@@ -106,7 +106,7 @@ services:
       - backend-uv-cache:/tmp/.uv-cache
       - backend-venv:/opt/literature-venv
     command: >
-      sh -lc "uv sync --frozen && uv run celery -A literature_backend.celery_app beat --loglevel=info"
+      sh -lc "uv sync && uv run celery -A literature_backend.celery_app beat --loglevel=info"
 
   openclaw-gateway:
     build:
@@ -135,13 +135,15 @@ services:
       sh -lc "export HOME=/home/node USER=node &&
       chown node:node /home/node/.openclaw &&
       chmod 700 /home/node/.openclaw &&
-      chown node:node /home/node/.openclaw/.env /home/node/.openclaw/openclaw.template.json /home/node/.openclaw/render-config.mjs 2>/dev/null || true &&
+      chown node:node /home/node/.openclaw/.env /home/node/.openclaw/openclaw*.json /home/node/.openclaw/openclaw.template.json /home/node/.openclaw/render-config.mjs 2>/dev/null || true &&
       find /home/node/.openclaw -maxdepth 1 -type f -exec chmod 600 {} + &&
       install -d -o node -g node -m 700 /home/node/.openclaw/plugin-runtime-deps /home/node/.openclaw/plugins /home/node/.openclaw/tasks &&
       setpriv --reuid=1000 --regid=1000 --clear-groups node /home/node/.openclaw/render-config.mjs &&
       install -d -o node -g node -m 700 /home/node/.openclaw/extensions &&
       rm -rf /home/node/.openclaw/plugin-runtime-deps/*/.openclaw-runtime-mirror.lock &&
-      setpriv --reuid=1000 --regid=1000 --clear-groups sh -lc 'rm -rf /home/node/.openclaw/extensions/literature && cp -R /opt/openclaw-literature-plugin /home/node/.openclaw/extensions/literature' &&
+      setpriv --reuid=1000 --regid=1000 --clear-groups sh -lc 'node /app/openclaw.mjs plugins uninstall literature --keep-files >/dev/null 2>&1 || true' &&
+      setpriv --reuid=1000 --regid=1000 --clear-groups node /home/node/.openclaw/render-config.mjs &&
+      setpriv --reuid=1000 --regid=1000 --clear-groups sh -lc 'rm -rf /home/node/.openclaw/extensions/literature && node /app/openclaw.mjs plugins install -l /opt/openclaw-literature-plugin' &&
       exec setpriv --reuid=1000 --regid=1000 --clear-groups node /app/openclaw.mjs gateway --allow-unconfigured --bind lan --port 18789 --verbose"
     healthcheck:
       test:

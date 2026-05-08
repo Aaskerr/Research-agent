@@ -1,110 +1,108 @@
 {
   "agents": {
+    "defaults": {
+      "subagents": {
+        "maxSpawnDepth": 1,
+        "maxConcurrent": 4,
+        "requireAgentId": true
+      }
+    },
     "list": [
       {
         "id": "literature",
         "name": "Literature Research Agent",
-        "skills": ["literature_research"],
+        "default": true,
+        "skills": ["literature-research"],
+        "subagents": {
+          "allowAgents": [
+            "literature-searcher",
+            "literature-reader",
+            "literature-writer"
+          ]
+        },
         "tools": {
           "allow": [
-            "literature",
-            "literature_search",
-            "literature_enrich",
-            "literature_ingest_pdf",
-            "literature_cluster_papers",
-            "literature_export",
+            "sessions_spawn",
+            "sessions_list",
+            "sessions_history",
             "literature_get_papers",
-            "literature_save_download",
-            "session_status"
-          ],
-          "deny": [
-            "exec",
-            "process",
-            "browser",
-            "write",
+            "session_status",
+            "read",
             "edit",
-            "apply_patch"
+            "write"
           ]
         }
       },
       {
-        "id": "literature-planner",
-        "name": "Literature Planner (deprecated — use the literature agent with built-in planning)",
-        "skills": ["literature_research"],
-        "tools": {
-          "allow": [
-            "session_status"
-          ],
-          "deny": [
-            "exec",
-            "process",
-            "browser",
-            "write",
-            "edit",
-            "apply_patch"
-          ]
-        }
-      },
-      {
-        "id": "paper-searcher",
-        "name": "Paper Searcher",
-        "skills": ["literature_research"],
+        "id": "literature-searcher",
+        "name": "Literature Searcher",
+        "skills": ["literature-searcher"],
         "tools": {
           "allow": [
             "literature_search",
             "literature_enrich",
-            "literature_export",
-            "session_status"
+            "literature_get_papers",
+            "session_status",
+            "read",
+            "edit",
+            "write"
           ],
           "deny": [
             "exec",
             "process",
             "browser",
-            "write",
-            "edit",
-            "apply_patch"
+            "apply_patch",
+            "web_search",
+            "web_fetch"
           ]
         }
       },
       {
-        "id": "paper-reader",
-        "name": "Paper Reader",
-        "skills": ["literature_research"],
+        "id": "literature-reader",
+        "name": "Literature Reader",
+        "skills": ["literature-reader"],
         "tools": {
           "allow": [
             "literature_ingest_pdf",
             "literature_ingest_fulltext",
             "literature_rag_query",
-            "literature_get_papers",
-            "session_status"
+            "literature_upload_pdf",
+            "session_status",
+            "read",
+            "edit",
+            "write"
           ],
           "deny": [
             "exec",
             "process",
             "browser",
-            "write",
-            "edit",
-            "apply_patch"
+            "apply_patch",
+            "web_search",
+            "web_fetch"
           ]
         }
       },
       {
-        "id": "synthesis-writer",
-        "name": "Synthesis Writer",
-        "skills": ["literature_research"],
+        "id": "literature-writer",
+        "name": "Literature Writer",
+        "skills": ["literature-writer"],
         "tools": {
           "allow": [
             "literature_cluster_papers",
             "literature_export",
-            "session_status"
+            "literature_save_download",
+            "session_status",
+            "read",
+            "edit",
+            "write"
           ],
           "deny": [
             "exec",
             "process",
             "browser",
-            "write",
-            "edit",
-            "apply_patch"
+            "apply_patch",
+            "web_search",
+            "web_fetch"
           ]
         }
       }

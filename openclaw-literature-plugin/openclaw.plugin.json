@@ -1,6 +1,25 @@
 {
   "id": "literature",
-  "skills": "skills/",
+  "name": "Literature Research",
+  "description": "Search, enrich, ingest, retrieve, cluster, export, and deliver academic papers.",
+  "version": "0.1.0",
+  "skills": [
+    "skills"
+  ],
+  "contracts": {
+    "tools": [
+      "literature_search",
+      "literature_enrich",
+      "literature_cluster_papers",
+      "literature_ingest_pdf",
+      "literature_ingest_fulltext",
+      "literature_rag_query",
+      "literature_upload_pdf",
+      "literature_export",
+      "literature_get_papers",
+      "literature_save_download"
+    ]
+  },
   "enabledByDefault": false,
   "configSchema": {
     "type": "object",

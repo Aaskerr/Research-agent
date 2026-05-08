@@ -51,32 +51,109 @@
       },
       "heartbeat": {
         "every": "0m"
+      },
+      "subagents": {
+        "maxSpawnDepth": 1,
+        "maxConcurrent": 4,
+        "requireAgentId": true
       }
     },
     "list": [
       {
         "id": "literature",
         "name": "Literature Research Agent",
+        "default": true,
+        "skills": ["literature-research"],
+        "subagents": {
+          "allowAgents": [
+            "literature-searcher",
+            "literature-reader",
+            "literature-writer"
+          ]
+        },
+        "tools": {
+          "allow": [
+            "sessions_spawn",
+            "sessions_list",
+            "sessions_history",
+            "literature_get_papers",
+            "session_status",
+            "read",
+            "edit",
+            "write"
+          ]
+        }
+      },
+      {
+        "id": "literature-searcher",
+        "name": "Literature Searcher",
+        "skills": ["literature-searcher"],
         "tools": {
           "allow": [
             "literature_search",
-            "literature_cluster_papers",
-            "literature_ingest_fulltext",
-            "literature_rag_query",
-            "literature_export",
             "literature_enrich",
-            "literature_ingest_pdf",
             "literature_get_papers",
-            "literature_save_download",
-            "session_status"
+            "session_status",
+            "read",
+            "edit",
+            "write"
           ],
           "deny": [
             "exec",
             "process",
             "browser",
-            "write",
+            "apply_patch",
+            "web_search",
+            "web_fetch"
+          ]
+        }
+      },
+      {
+        "id": "literature-reader",
+        "name": "Literature Reader",
+        "skills": ["literature-reader"],
+        "tools": {
+          "allow": [
+            "literature_ingest_pdf",
+            "literature_ingest_fulltext",
+            "literature_rag_query",
+            "literature_upload_pdf",
+            "session_status",
+            "read",
             "edit",
-            "apply_patch"
+            "write"
+          ],
+          "deny": [
+            "exec",
+            "process",
+            "browser",
+            "apply_patch",
+            "web_search",
+            "web_fetch"
+          ]
+        }
+      },
+      {
+        "id": "literature-writer",
+        "name": "Literature Writer",
+        "skills": ["literature-writer"],
+        "tools": {
+          "allow": [
+            "literature_cluster_papers",
+            "literature_export",
+            "literature_save_download",
+            "session_status",
+            "read",
+            "edit",
+            "write"
+          ],
+          "deny": [
+            "exec",
+            "process",
+            "browser",
+            "apply_patch",
+            "web_search",
+            "web_fetch"
           ]
         }
       }

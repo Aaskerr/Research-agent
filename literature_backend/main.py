@@ -14,6 +14,7 @@ from literature_backend.api.routes_rag import router as rag_router
 from literature_backend.api.routes_search import router as search_router
 from literature_backend.api.routes_synthesis import router as synthesis_router
 from literature_backend.api.routes_tracking import router as tracking_router
+from literature_backend.api.routes_upload import router as upload_router
 from literature_backend.api.routes_zotero import router as zotero_router
 from literature_backend.config import settings
 
@@ -34,6 +35,7 @@ app.include_router(fulltext_router)
 app.include_router(rag_router)
 app.include_router(projects_router)
 app.include_router(tracking_router)
+app.include_router(upload_router)
 app.include_router(zotero_router)
 
 

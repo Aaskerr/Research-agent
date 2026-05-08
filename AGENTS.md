@@ -4,13 +4,14 @@
 
 | Directory | Language | Role |
 |---|---|---|
-| `literature_backend/` | Python | FastAPI backend (all business logic) |
-| `openclaw-literature-plugin/` | TypeScript | OpenClaw plugin (thin HTTP tool adapter) |
+| `literature_backend/` | Python | FastAPI backend; all business logic lives here |
+| `openclaw-literature-plugin/` | TypeScript | OpenClaw plugin; thin HTTP adapter + skills + plugin manifest |
 | `tests/` | Python | Backend unit tests |
-| `scripts/` | PowerShell | Diagnostics |
-| `.openclaw-docker/` | JSON/JS | Docker OpenClaw config (gitignored) |
+| `scripts/` | PowerShell | Diagnostics / validation scripts |
+| `.openclaw-docker/` | JSON/JS | Docker OpenClaw state + config templates |
+| `FIX/` | Markdown | Investigation / fixing / fixed reports |
 
-**Rule**: All real logic lives in `literature_backend/`. The plugin only forwards HTTP calls. Never add business logic to the plugin.
+**Hard rule**: All real product logic belongs in `literature_backend/`. The OpenClaw plugin must stay a thin transport layer. Do not move search / parsing / clustering / export logic into the plugin.
 
 ## Environment & build
 
@@ -18,7 +19,7 @@
 # Always set this before any uv command on Windows
 $env:UV_CACHE_DIR = '.uv-cache2'
 
-# Install / sync
+# Install / sync Python deps
 uv sync
 
 # Start backend (development)
@@ -28,104 +29,217 @@ uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
 $env:APP_ENABLE_DEMO_SOURCE = 'true'
 $env:CELERY_TASK_ALWAYS_EAGER = 'true'
 uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
+
+# Build / typecheck OpenClaw plugin
+cd openclaw-literature-plugin
+npm install
+npm run check
+npm run build
 ```
 
-- Uses `uv` (not pip/Conda). `pyproject.toml` dependencies managed via `uv sync`.
-- `.env` file is auto-loaded by `config.py` via `python-dotenv` with `override=True`. **`.env` values beat shell env vars.** Check `.env.example` for available keys.
-- `packy-api` is the default model provider in Docker; local mode uses whatever `openclaw gateway` is configured with.
-- DB backend: `memory` (default) or `postgres`. Demo source works with either.
+- Uses `uv` for Python; do not switch to `pip` / Conda.
+- `.env` is auto-loaded by `config.py` via `python-dotenv` with `override=True`.
+- `.env` values beat shell env vars.
+- Docker backend URL is `http://literature-backend:8000`, not `127.0.0.1`.
 
 ## Lint & test
 
 ```powershell
-# Lint (ruff)
 $env:UV_CACHE_DIR = '.uv-cache2'
 uv run ruff check literature_backend/
-
-# Run all tests
 uv run pytest tests/
-
-# Run a single test file
 uv run pytest tests/test_exporter.py
 ```
 
-- **Ruff config**: line-length=100, select E/F/I/UP/B. `pyproject.toml` lines 31-37.
-- **pytest**: no conftest.py, no fixtures required. Tests build `InMemoryRepository` + service instances directly.
-- Use `fastapi.testclient.TestClient` for endpoint tests. **Never** background-start uvicorn + sleep + HTTP requests from shell scripts.
+- Use `fastapi.testclient.TestClient` for endpoint tests.
+- Never background-start uvicorn + sleep + curl from shell scripts for tests.
 
-## Architecture conventions
+## Current architecture
 
-### Config flow
+### Backend
 
-```
-.env (highest priority, override=True)
-  → shell env vars
-  → config.py defaults
-```
+- FastAPI app with dependency factories in `dependencies.py`
+- New service work requires:
+  1. factory function in `dependencies.py`
+  2. router registration in `main.py`
+  3. schema in `schemas/`
 
-### Backend dependency injection
+### OpenClaw plugin
 
-`dependencies.py` uses `@lru_cache` factories to create singletons. A new service requires:
-1. A factory function in `dependencies.py`
-2. Registration in `main.py` router includes
-3. A Pydantic schema in `schemas/`
+- Runtime entry source: `openclaw-literature-plugin/index.ts`
+- Installed runtime entry: `openclaw-literature-plugin/dist/index.js`
+- Manifest: `openclaw-literature-plugin/openclaw.plugin.json`
+- Skills root: `openclaw-literature-plugin/skills/`
 
-### Plugin tool lifecycle
+### Active agent layout
 
-Tools are defined in `openclaw-literature-plugin/index.ts`. A tool is only callable by an agent if:
-1. Registered in `index.ts`
-2. Listed in the agent's `tools.allow` in the active OpenClaw config
+| Agent | Role | Main tools |
+|---|---|---|
+| `literature` | Orchestrator; talks to user and spawns specialists | `sessions_spawn`, `sessions_list`, `sessions_history`, `literature_get_papers`, `session_status`, `read`, `edit`, `write` |
+| `literature-searcher` | Search / metadata | `literature_search`, `literature_enrich`, `literature_get_papers`, `session_status`, `read`, `edit`, `write` |
+| `literature-reader` | PDF ingest / RAG / upload | `literature_ingest_pdf`, `literature_ingest_fulltext`, `literature_rag_query`, `literature_upload_pdf`, `session_status`, `read`, `edit`, `write` |
+| `literature-writer` | Cluster / export / save files | `literature_cluster_papers`, `literature_export`, `literature_save_download`, `session_status`, `read`, `edit`, `write` |
 
-There are **two** config files that matter:
-- `openclaw.config.example.json` — local OpenClaw template
-- `.openclaw-docker/openclaw.template.json` — Docker template (rendered to `openclaw.json` by `render-config.mjs` on container start)
+### Important agent behavior rules
 
-**Both must be updated** when adding/removing tools. The `.openclaw-docker/` directory is gitignored; changes to it won't show in `git status` but are still tracked in the working tree.
+- `literature` must never search by itself; search tasks route to `literature-searcher`.
+- `literature` must never spawn to `literature` itself.
+- Do not use `sessions_list` to guess legal spawn targets; use the configured routing rules in `skills/literature-research/SKILL.md`.
+- All literature agents are allowed to use `read` / `edit` / `write` in their own workspace. Do not re-disable these without a deliberate design review.
 
-### Agent behavior guidelines
+## Current tool set
 
-`openclaw-literature-plugin/skills/literature-research/SKILL.md` controls agent workflows and tool selection decisions. When tool responsibility shifts between backend and Agent, update both `SKILL.md` AND the relevant config files.
+### Plugin tools (10)
 
-### Current tool set (11 tools)
-
-| Tool | Role |
+| Tool | Purpose |
 |---|---|
-| `literature_search` | Backend — external API orchestration |
-| `literature_enrich` | Backend — metadata lookups |
-| `literature_ingest_pdf` / `ingest_fulltext` | Backend — PDF parse + embed |
-| `literature_rag_query` | Backend — vector search |
-| `literature_export` | Backend — BibTeX/RIS/Zotero JSON (use `save_download:true` for download URL) |
-| `literature_summarize` | Backend — heuristic only; LLM summary done by Agent |
-| `literature_synthesize` | Backend — literature review clustering |
-| `literature_get_run` / `get_papers` | Backend — raw data fetch for Agent formatting |
-| `literature_save_download` | Backend — save any text to downloadable file |
+| `literature_search` | External academic API orchestration |
+| `literature_enrich` | Metadata enrichment |
+| `literature_cluster_papers` | Structured clustering / synthesis scaffold |
+| `literature_ingest_pdf` | OA PDF ingest + parse + embed |
+| `literature_ingest_fulltext` | Direct full-text ingest |
+| `literature_rag_query` | Grounded retrieval QA |
+| `literature_upload_pdf` | User-uploaded PDF processing |
+| `literature_export` | BibTeX / RIS / Zotero JSON export |
+| `literature_get_papers` | Fetch by `run_id` or `paper_ids` |
+| `literature_save_download` | Save arbitrary text to downloadable file |
+
+### Plugin HTTP routes (2)
+
+| Route | Purpose |
+|---|---|
+| `GET /literature/downloads/{filename}` | Download proxy |
+| `POST /literature/upload-pdf` | Upload proxy |
+
+## Config files that matter
+
+There are multiple OpenClaw config files; treat them carefully.
+
+| File | Role |
+|---|---|
+| `openclaw.config.example.json` | Local config template |
+| `.openclaw-docker/openclaw.template.json` | Docker source-of-truth template |
+| `.openclaw-docker/openclaw.json` | Rendered runtime config; volatile |
+| `.openclaw-docker/openclaw.json.last-good` | Runtime restore point used by gateway |
+
+### Rules
+
+1. When changing agent tools / skills / routing, update both:
+   - `openclaw.config.example.json`
+   - `.openclaw-docker/openclaw.template.json`
+2. Do not treat `.openclaw-docker/openclaw.json` as the primary editable source; it is regenerated / restored by runtime flow.
+3. In Docker mode, the plugin is installed from `/opt/openclaw-literature-plugin` via CLI. `.openclaw-docker/extensions/` may be empty; that is normal.
+
+## OpenClaw plugin development rules
+
+### Absolute rule: check official docs before coding
+
+Before changing **any** OpenClaw plugin code, config, manifest, skills, install flow, or runtime assumptions, you must first verify the relevant official docs.
+
+Do this especially before editing:
+
+- `openclaw-literature-plugin/openclaw.plugin.json`
+- `openclaw-literature-plugin/package.json`
+- `openclaw-literature-plugin/index.ts`
+- `openclaw-literature-plugin/skills/*/SKILL.md`
+- `openclaw.config.example.json`
+- `.openclaw-docker/openclaw.template.json`
+- `Dockerfile.openclaw`
+- `docker-compose.yml`
+
+### Official docs to check first
+
+- Building plugins: `https://docs.openclaw.ai/plugins/building-plugins`
+- Plugin manifest: `https://docs.openclaw.ai/plugins/manifest`
+- Plugin install / config: `https://docs.openclaw.ai/tools/plugin`
+- CLI plugin commands: `https://docs.openclaw.ai/cli/plugins`
+- Skills: `https://docs.openclaw.ai/tools/skills`
+- CLI skills: `https://docs.openclaw.ai/cli/skills`
+
+### Do not guess these
+
+Never guess the current official behavior for:
+
+- manifest field shapes such as `skills`, `contracts`, `configSchema`
+- `package.json` OpenClaw fields such as `extensions` and `runtimeExtensions`
+- plugin install commands and flags
+- plugin security / ownership rules
+- skill discovery behavior
+- CLI inspect / doctor / skills commands
+
+If a plugin change depends on one of those, verify docs first.
+
+### Plugin implementation constraints
+
+1. Keep plugin logic thin; HTTP forwarders only.
+2. If backend behavior changes, prefer changing the Python backend, not TS plugin logic.
+3. When tool surfaces change, update all of:
+   - `index.ts`
+   - `openclaw.plugin.json`
+   - relevant `SKILL.md`
+   - both config templates
+4. If plugin code changes, rebuild `dist/` and do not leave stale runtime artifacts.
+5. If Docker runtime behavior changes, validate the official install / inspect flow again.
+
+## Plugin build / install / verify flow
+
+### Build
+
+```powershell
+cd openclaw-literature-plugin
+npm install
+npm run check
+npm run build
+```
+
+### Docker runtime install model
+
+- Plugin source is copied into the image at `/opt/openclaw-literature-plugin`
+- Docker startup installs it with:
+
+```bash
+openclaw plugins install -l /opt/openclaw-literature-plugin
+```
+
+- Runtime plugin path ownership matters; do not casually change it.
+
+### Validation commands
+
+Use the repo script when possible:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/check-openclaw-plugin.ps1
+```
+
+Or run the official checks manually:
+
+```bash
+openclaw plugins list --enabled --json
+openclaw plugins inspect literature --json
+openclaw plugins doctor
+openclaw skills info literature-research
+```
+
+For this repository's Docker deployment, `http://127.0.0.1:18789/healthz` is the most reliable readiness check.
 
 ## Key gotchas
 
-1. **Don't test endpoints with shell scripts.** Use `TestClient` from FastAPI in a Python script. Background-starting uvicorn + sleep + curl hangs frequently on Windows.
-
-2. **`.env` beats shell vars.** `config.py` calls `load_dotenv(override=True)`. If you set `$env:FOO='bar'` but `.env` has `FOO=baz`, you get `baz`.
-
-3. **Write/edit tools are denied.** Agent configs block `write`, `edit`, `exec`. Agents cannot create files on the gateway filesystem. Use `literature_save_download` to persist content on the backend and get a download URL.
-
-4. **`literature_export` returns text, not files.** Without `save_download: true`, the response is just a string. The download URL only appears when `save_download` is enabled.
-
-5. **`literature_plan` is removed from the plugin** but the backend endpoint `POST /v1/plan` still exists. Do not re-add it to agent tool allowlists without a deliberate decision.
-
-6. **Docker backend URL** is `http://literature-backend:8000` (Docker service name), not `127.0.0.1`.
-
-7. **Offline smoke tests** use `"sources": ["demo"]` (not `openalex`/`semantic_scholar`/`arxiv`). The demo source returns deterministic results.
-
-8. **Docker template rendering**: edit `openclaw.template.json`, NOT the generated `openclaw.json`. Changes to `openclaw.json` are lost on container restart.
+1. `literature_get_papers` is retrieval-only. It does not initiate search runs.
+2. `literature_export` is for BibTeX / RIS / Zotero JSON, not arbitrary markdown or prose exports.
+3. Use `literature_save_download` for arbitrary text files that should be delivered back to users.
+4. `literature_plan`, `literature_summarize`, and `literature_synthesize` are not part of the active plugin surface. Do not reintroduce them casually.
+5. If you change skill names, they must match folder names and use lowercase letters, digits, and hyphens only.
+6. If you change tool allowlists, remember this project uses `tools.allow` heavily. Removing something from `deny` is not enough; tools must be in `allow` to be usable.
+7. If runtime state behaves oddly after config changes, inspect `.openclaw-docker/openclaw.json`, `.openclaw-docker/openclaw.json.last-good`, and the running gateway logs before assuming the template is wrong.
 
 ## Repository-specific files
 
 | File | Purpose |
 |---|---|
-| `PROJECT.md` | Full original implementation plan |
-| `PROCESS.md` | Development progress history |
-| `PROJECT_NOW.md` | Maintained current-state summary |
-| `FIX/2026-5-6/*.md` | Design docs & completion reports for recent optimizations (gitignored) |
-| `.env.example` | Backend env var template → copy to `.env` |
-| `openclaw.config.example.json` | Local OpenClaw agent config template |
-| `.openclaw-docker/openclaw.template.json` | Docker OpenClaw agent config template (gitignored) |
+| `PROJECT.md` | Original implementation plan |
+| `PROCESS.md` | Development history |
+| `PROJECT_NOW.md` | Current-state summary |
+| `FIX/2026-5-8/*.md` | Recent investigation / fixing / fixed docs |
+| `.env.example` | Backend env template |
+| `openclaw.config.example.json` | Local OpenClaw template |
+| `.openclaw-docker/openclaw.template.json` | Docker OpenClaw template |
