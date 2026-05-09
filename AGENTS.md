@@ -1,4 +1,10 @@
-# AGENTS.md — Research Agent repository handbook
+# PROJECT KNOWLEDGE BASE
+
+**Generated:** 2026-05-09T17:43:58+08:00 | **Commit:** 833e58d | **Branch:** main
+
+## OVERVIEW
+
+Research agent: FastAPI literature backend + OpenClaw TypeScript plugin. Multi-agent orchestration for academic literature search, ingest, synthesis, and export.
 
 ## Project map
 
@@ -12,6 +18,19 @@
 | `FIX/` | Markdown | Investigation / fixing / fixed reports |
 
 **Hard rule**: All real product logic belongs in `literature_backend/`. The OpenClaw plugin must stay a thin transport layer. Do not move search / parsing / clustering / export logic into the plugin.
+
+## WHERE TO LOOK
+
+| Task | Location | Notes |
+|------|----------|-------|
+| Understand backend | `literature_backend/AGENTS.md` | Full backend reference |
+| Understand service layer | `literature_backend/services/AGENTS.md` | Core business logic patterns |
+| Plugin development | `openclaw-literature-plugin/AGENTS.md` | Plugin constraints + build |
+| Add new API endpoint | `literature_backend/api/routes_*.py` → register in `main.py` | See `literature_backend/AGENTS.md` |
+| Add new service | `literature_backend/services/` → factory in `dependencies.py` | 3-step rule: `literature_backend/AGENTS.md` |
+| Agent behavior rules | `skills/*/SKILL.md` | One SKILL.md per agent |
+| Debug config issues | `.openclaw-docker/openclaw.json` + `.last-good` + gateway logs | Runtime state inspection |
+| Build the plugin | `openclaw-literature-plugin/` → `npm run build` | See plugin AGENTS.md |
 
 ## Environment & build
 
@@ -54,15 +73,29 @@ uv run pytest tests/test_exporter.py
 - Use `fastapi.testclient.TestClient` for endpoint tests.
 - Never background-start uvicorn + sleep + curl from shell scripts for tests.
 
+## CODE MAP
+
+| Symbol | Type | Location | Role |
+|--------|------|----------|------|
+| `app: FastAPI` | App | `literature_backend/main.py` | FastAPI application entry |
+| `get_repository()` | Factory | `literature_backend/dependencies.py` | DI factory for data access |
+| `SearchService` | Service | `literature_backend/services/search_service.py` | Multi-source search orchestration |
+| `FullTextService` | Service | `literature_backend/services/fulltext.py` | PDF text + embedding pipeline |
+| `ExportService` | Service | `literature_backend/services/exporter.py` | BibTeX/RIS/Zotero export |
+| `SummarizerService` | Service | `literature_backend/services/summarizer.py` | LLM paper summarization |
+| `PostgresRepository` | Repo | `literature_backend/services/repositories/postgres.py` | PostgreSQL backend (339 lines) |
+| `ArxivClient` | Client | `literature_backend/services/clients/arxiv.py` | ArXiv API adapter |
+| `SemanticScholarClient` | Client | `literature_backend/services/clients/semantic_scholar.py` | Semantic Scholar adapter |
+| `settings` | Config | `literature_backend/config.py` | Pydantic Settings singleton |
+| `createLiteraturePlugin` | Plugin | `openclaw-literature-plugin/index.ts` | Plugin registration entry |
+
 ## Current architecture
 
 ### Backend
 
 - FastAPI app with dependency factories in `dependencies.py`
-- New service work requires:
-  1. factory function in `dependencies.py`
-  2. router registration in `main.py`
-  3. schema in `schemas/`
+- New service work requires: factory in `dependencies.py` + router in `main.py` + schema in `schemas/`
+- Full backend reference → `literature_backend/AGENTS.md`
 
 ### OpenClaw plugin
 
@@ -173,13 +206,10 @@ If a plugin change depends on one of those, verify docs first.
 
 1. Keep plugin logic thin; HTTP forwarders only.
 2. If backend behavior changes, prefer changing the Python backend, not TS plugin logic.
-3. When tool surfaces change, update all of:
-   - `index.ts`
-   - `openclaw.plugin.json`
-   - relevant `SKILL.md`
-   - both config templates
+3. When tool surfaces change, update all of: `index.ts`, `openclaw.plugin.json`, relevant `SKILL.md`, both config templates.
 4. If plugin code changes, rebuild `dist/` and do not leave stale runtime artifacts.
 5. If Docker runtime behavior changes, validate the official install / inspect flow again.
+- Full plugin reference → `openclaw-literature-plugin/AGENTS.md`
 
 ## Plugin build / install / verify flow
 
