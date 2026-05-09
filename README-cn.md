@@ -37,6 +37,8 @@ uv sync
 
 如果 `.uv-cache2` 已经存在，可以直接复用。
 
+这种方式保持默认的 `REPOSITORY_BACKEND=memory`，所以不需要 PostgreSQL、Redis 或 Celery。
+
 ### 2. 启动 FastAPI 后端
 
 ```powershell
@@ -102,11 +104,78 @@ uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
 
 如果你想在本机直接运行 OpenClaw，而不是放到 Docker 里，可以用这个方式。
 
-### 1. 先启动后端
+这里实际上有两种“本机模式”：
 
-直接使用“方式 1”中的命令。
+- 最小本机模式：只跑 backend + 本机 OpenClaw。保持 `REPOSITORY_BACKEND=memory`，并设置 `CELERY_TASK_ALWAYS_EAGER=true`，不需要 PostgreSQL、Redis、Celery。
+- 完整本机模式：跑 backend + 本机 OpenClaw + PostgreSQL + Redis + Celery。如果你需要 PDF / 全文 ingest 或基于解析全文的 RAG，再加上 GROBID。
 
-### 2. 安装 OpenClaw
+### 1. 先准备本地后端配置
+
+先创建本地 `.env`：
+
+```powershell
+Copy-Item .env.example .env -Force
+```
+
+重要说明：项目会以 `override=True` 方式加载 `.env`，所以 `.env` 中的值会覆盖 shell 里的同名环境变量。
+
+最小本机模式至少这样配：
+
+```dotenv
+REPOSITORY_BACKEND=memory
+APP_ENABLE_DEMO_SOURCE=true
+CELERY_TASK_ALWAYS_EAGER=true
+```
+
+完整本机模式至少改成：
+
+```dotenv
+REPOSITORY_BACKEND=postgres
+DATABASE_URL=postgresql://literature:literature@127.0.0.1:5432/literature
+REDIS_URL=redis://127.0.0.1:6379/0
+CELERY_TASK_ALWAYS_EAGER=false
+GROBID_URL=http://127.0.0.1:8070
+APP_ENABLE_DEMO_SOURCE=true
+```
+
+补充说明：
+
+- PostgreSQL 必须带 `pgvector` 扩展；最容易对齐当前仓库的方式是直接用 `pgvector/pgvector:pg16`。
+- 这个仓库没有 Alembic 迁移步骤。后端启动时会自动初始化 schema，并执行 `CREATE EXTENSION IF NOT EXISTS vector`。
+- 如果你不需要 `/v1/ingest-pdf`、`literature_ingest_pdf`、`literature_ingest_fulltext` 或基于 PDF 解析结果的 RAG，可以先不启动 GROBID。
+
+### 2. 为完整本机模式启动外围组件
+
+如果你本机已经原生安装好了 PostgreSQL / Redis / GROBID，直接让 `.env` 指向它们即可。否则，最省事的方式是让 backend 和 OpenClaw 跑在宿主机，但把这些外围组件作为独立容器启动：
+
+```powershell
+docker volume create research-agent-postgres-data
+docker run -d --name research-agent-postgres `
+  -e POSTGRES_DB=literature `
+  -e POSTGRES_USER=literature `
+  -e POSTGRES_PASSWORD=literature `
+  -p 5432:5432 `
+  -v research-agent-postgres-data:/var/lib/postgresql/data `
+  pgvector/pgvector:pg16
+
+docker run -d --name research-agent-redis `
+  -p 6379:6379 `
+  redis:7-alpine
+
+docker run -d --name research-agent-grobid `
+  -p 8070:8070 `
+  lfoppiano/grobid:0.8.1
+```
+
+快速检查：
+
+```powershell
+docker ps --filter "name=research-agent-"
+```
+
+至少先确认 `research-agent-postgres` 和 `research-agent-redis` 正常运行，再启动 backend。`research-agent-grobid` 只有在上面提到的 PDF / 全文功能中才是必须的。
+
+### 3. 安装 OpenClaw
 
 如果你已经自己管理 Node：
 
@@ -126,7 +195,42 @@ iwr -useb https://openclaw.ai/install.ps1 | iex
 - 安装说明：https://docs.openclaw.ai/install
 - 快速开始：https://docs.openclaw.ai/
 
-### 3. 初始化本地 Gateway
+### 4. 启动本机 backend
+
+无论是最小本机模式还是完整本机模式，backend 启动命令都一样，区别只来自前面 `.env` 的配置：
+
+```powershell
+$env:UV_CACHE_DIR='.uv-cache2'
+uv sync
+uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+后端健康地址是 `http://127.0.0.1:8000/health`。
+
+### 5. 在完整本机模式下启动 Celery
+
+最小本机模式下不需要这两个进程，因为 `CELERY_TASK_ALWAYS_EAGER=true` 会让任务直接在当前进程执行。
+
+终端 2：worker
+
+```powershell
+$env:UV_CACHE_DIR='.uv-cache2'
+uv run celery -A literature_backend.celery_app worker --loglevel=info
+```
+
+终端 3：beat
+
+```powershell
+$env:UV_CACHE_DIR='.uv-cache2'
+uv run celery -A literature_backend.celery_app beat --loglevel=info
+```
+
+它们的作用分别是：
+
+- `celery worker` 负责消费 Redis 中的后台任务。
+- `celery beat` 负责触发 tracking 扫描等定时任务。
+
+### 6. 初始化本地 Gateway
 
 ```powershell
 openclaw onboard --mode local
@@ -145,13 +249,39 @@ openclaw doctor
 openclaw gateway status
 ```
 
-### 4. 安装本仓库的插件
+### 7. 安装本仓库的插件
 
-在仓库根目录执行：
+先构建插件运行时入口。这一步在“本机手动安装插件”时是必须的，因为当前包声明了 `openclaw.runtimeExtensions = ./dist/index.js`，OpenClaw 安装和运行时会直接加载这个编译后的 JS 文件。
+
+先进入 `openclaw-literature-plugin/`：
 
 ```powershell
+cd .\openclaw-literature-plugin
+npm install
+npm run build
+```
+
+然后回到仓库根目录安装：
+
+```powershell
+cd ..
 openclaw plugins install .\openclaw-literature-plugin
 ```
+
+快速检查：
+
+```powershell
+Test-Path .\openclaw-literature-plugin\dist\index.js
+openclaw plugins inspect literature --json
+openclaw plugins doctor
+```
+
+如果跳过 `npm run build`，本机安装时常见报错会是：
+
+- `runtime extension entry not found: ./dist/index.js`
+- `Also not a valid hook pack: Error: package.json missing openclaw.hooks`
+
+在这个仓库里，真正的根因是第一条：编译后的运行时入口还不存在。后面的 hook-pack 报错只是附带的 fallback 提示，`dist/index.js` 构建出来之后通常就会消失。
 
 重启 Gateway：
 
@@ -165,7 +295,7 @@ openclaw gateway restart
 openclaw gateway
 ```
 
-### 5. 配置 OpenClaw 指向本地后端
+### 8. 配置 OpenClaw 指向本地后端
 
 OpenClaw 默认从这里读配置：
 
@@ -196,28 +326,26 @@ openclaw.config.example.json
 }
 ```
 
-### 6. 分别启动两边
+### 9. 分别启动各个进程
 
-终端 1：后端
+- 最小本机模式：
+  `backend`、`OpenClaw Gateway`、`Dashboard`
+- 完整本机模式：
+  `backend`、`celery worker`、`celery beat`、`OpenClaw Gateway`、`Dashboard`
 
-```powershell
-$env:UV_CACHE_DIR='.uv-cache2'
-uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-终端 2：OpenClaw Gateway
+Gateway：
 
 ```powershell
 openclaw gateway
 ```
 
-终端 3：Dashboard
+Dashboard：
 
 ```powershell
 openclaw dashboard
 ```
 
-### 7. 验证工具连接
+### 10. 验证工具连接
 
 先确认后端健康检查：
 
@@ -236,9 +364,16 @@ Find papers from 2021 to 2026 about multi-agent RAG for medical question answeri
 - `literature_search`
 - `literature_export`
 
+如果你跑的是完整本机模式，再额外确认：
+
+- tracking 相关流程不会因为没人消费 Redis 而卡住
+- `celery beat` 日志里能看到定时扫描触发
+- PDF / 全文相关调用只在 GROBID 已经启动后再测
+
 注意：
 
 - 本机非 Docker 路径更容易隔离问题，适合先验证 backend 和 plugin 是否连通。
+- 这个模式里 backend 和 OpenClaw 运行在宿主机上，但 PostgreSQL / Redis / GROBID 完全可以用独立容器托管，这也是当前最省事的做法。
 - 如果你只想确认后端逻辑，请先直接调用 HTTP API，不要一开始就把问题扩大到 OpenClaw。
 
 ## 四、方式 3：启动 Docker 全栈
@@ -323,6 +458,7 @@ Copy-Item "openclaw.config.example.json" ".openclaw-docker/openclaw.template.jso
 ```
 
 然后编辑 `.openclaw-docker/openclaw.template.json`，做以下修改：
+
 - `models.providers.packyapi.apiKey` 的值改为 `"${PACKY_API_KEY}"`
 - gateway auth token 的值改为 `"${OPENCLAW_GATEWAY_TOKEN}"`
 - 插件 `backendUrl` 从 `http://127.0.0.1:8000` 改为 `http://literature-backend:8000`
@@ -443,6 +579,7 @@ Gateway 容器启动时会运行 `render-config.mjs`，把模板渲染为 `.open
 - 使用 `uv`，不要使用 Conda。
 - 在 Windows 上建议优先使用项目内本地缓存目录，例如 `.uv-cache2`。
 - 如果你只想先验证后端逻辑，设置 `APP_ENABLE_DEMO_SOURCE='true'`，并让搜索请求使用 `"sources":["demo"]`。
+- 这个仓库里的 RAG 是基于 embedding 的检索，不是让聊天模型直接“凭记忆回答”。
 - `POST /v1/fulltext/ingest` 和 `POST /v1/ingest-pdf` 会同时保留：
   - `/v1/ingest-pdf` 是为了与 `PROJECT.md` 对齐
   - `/v1/fulltext/ingest` 更适合直接传原文或自定义 PDF URL
@@ -451,7 +588,61 @@ Gateway 容器启动时会运行 `render-config.mjs`，把模板渲染为 `.open
 - 当前已知问题是：即使 backend 正常，OpenClaw Gateway 仍有可能在 `starting channels and sidecars...` 阶段不稳定。
 - 如果拉取 `ghcr.io/astral-sh/uv:python3.13-bookworm-slim` 或 OpenClaw 基础镜像时出现 `unexpected EOF` 或超时，通常是网络问题，等待稳定后重试即可。
 
-## 六、快速核对清单
+## 六、当前 RAG 是怎么工作的
+
+当前 RAG 流程是：
+
+1. 先检索文献，并把 paper 保存到仓库中
+2. 通过 `POST /v1/fulltext/ingest`、`POST /v1/ingest-pdf` 或上传接口导入全文
+3. 把全文切成 chunk
+4. 为每个 chunk 生成 embedding
+5. 为用户问题生成 query embedding
+6. 在已保存的 chunk embedding 上做相似度检索
+7. 把命中的片段拼成 grounded answer 返回
+
+关键说明：
+
+- 是的，当前实现确实使用了 embedding。
+- 检索逻辑在 `literature_backend/services/rag.py`。
+- chunk embedding 在 ingest 阶段生成，代码在 `literature_backend/services/fulltext.py`。
+- PostgreSQL 模式会把向量存进 `pgvector` 列，并在 `literature_backend/services/repositories/postgres.py` 里用 `embedding <=> query_vector` 做检索。
+- 内存模式同样使用 embedding，但在 `literature_backend/services/repositories/memory.py` 里用本地 cosine similarity 打分。
+- 当前返回的最终答案是基于命中片段拼接出来的 extractive grounded response，还不是 LLM 改写后的综述式回答。
+
+### 默认 embedding 行为
+
+后端默认配置是：
+
+```dotenv
+EMBEDDING_PROVIDER=deterministic
+EMBEDDING_DIMENSIONS=24
+```
+
+这意味着 RAG 默认就已经在使用 embedding，但它用的是本地 deterministic 向量，主要用于开发和 smoke test，并不是真正的高质量语义 embedding 模型。
+
+### 如何启用真实 embedding
+
+如果你要接入真实 embedding API，请在 `.env` 中配置：
+
+```dotenv
+EMBEDDING_PROVIDER=openai_compatible
+EMBEDDING_API_BASE_URL=https://your-embedding-endpoint
+EMBEDDING_API_KEY=your_api_key
+EMBEDDING_MODEL=your_embedding_model
+EMBEDDING_DIMENSIONS=1536
+```
+
+把 `1536` 替换成你实际 embedding 模型输出的维度。
+
+注意：
+
+- 当前实现里，除了 `deterministic` 之外，唯一支持的真实 provider 是 `openai_compatible`。
+- 后端会向 `{EMBEDDING_API_BASE_URL}/embeddings` 发送 OpenAI-compatible 格式的请求。
+- 如果你使用 PostgreSQL，`EMBEDDING_DIMENSIONS` 必须和真实模型输出维度一致，因为 `paper_chunks.embedding` 列会按 `vector(EMBEDDING_DIMENSIONS)` 创建。
+- 如果你切换了 embedding provider 或维度，已经 ingest 过的全文需要重新 ingest，才能重新生成 chunk embedding。
+- 如果 PostgreSQL schema 已经按错误维度建好了，重新 ingest 之前需要先重建 schema 或数据库，否则向量写入可能失败。
+
+## 七、快速核对清单
 
 启动后，最小健康信号应当包括：
 
@@ -464,10 +655,11 @@ Gateway 容器启动时会运行 `render-config.mjs`，把模板渲染为 `.open
   - `POST /v1/search`
   - `POST /v1/enrich`
   - `POST /v1/ingest-pdf`
+  - `POST /v1/rag/query`
   - `POST /v1/export`
   - `POST /v1/downloads/save`
 
-## 七、当前插件暴露的工具
+## 八、当前插件暴露的工具
 
 插件目录位于：
 
@@ -492,7 +684,7 @@ openclaw-literature-plugin/
 本地 OpenClaw 运行时，可使用 `openclaw.config.example.json` 作为受限 agent 配置模板。
 Docker 运行时，插件后端地址通过 `.openclaw-docker/openclaw.template.json` 配置。
 
-## 八、相关项目文档
+## 九、相关项目文档
 
 - `PROJECT.md`：项目完整方案
 - `PROCESS.md`：当前实现进度、已完成与未完成内容
