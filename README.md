@@ -21,6 +21,73 @@ There are three practical ways to run this repository:
 If you only want to develop or test backend APIs, start with option 1.
 If you want to exercise `literature_*` tools through OpenClaw, use option 2 or 3.
 
+## Required Setup Checklist
+
+Before you run anything, decide which stack you want:
+
+- Smallest runnable backend: local FastAPI + in-memory repository
+- Local full backend: FastAPI + PostgreSQL + Redis + optional GROBID
+- Local OpenClaw: your own installed OpenClaw + this plugin + the backend
+- Docker full stack: backend + database + Redis + Celery + OpenClaw Gateway
+
+### Backend `.env`
+
+If you want a persistent local backend config, start with:
+
+```powershell
+Copy-Item .env.example .env -Force
+```
+
+Variables break down like this:
+
+| Variable                                             | Required for minimal local backend | Required for full backend                   | Purpose                                                                        |
+| ---------------------------------------------------- | ---------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------ |
+| `REPOSITORY_BACKEND`                               | Yes: use `memory`                | Yes: use `postgres`                       | Selects in-memory vs PostgreSQL storage                                        |
+| `CELERY_TASK_ALWAYS_EAGER`                         | Yes: set `true`                  | Yes: set `false`                          | Inline tasks for minimal mode; Redis/Celery for full mode                      |
+| `DATABASE_URL`                                     | No                                 | Yes when `REPOSITORY_BACKEND=postgres`    | PostgreSQL connection string                                                   |
+| `REDIS_URL`                                        | No                                 | Yes when `CELERY_TASK_ALWAYS_EAGER=false` | Redis broker/result backend                                                    |
+| `GROBID_URL`                                       | No                                 | Only if you need structured PDF parsing     | GROBID service URL                                                             |
+| `APP_ENABLE_DEMO_SOURCE`                           | No                                 | No                                          | Enables the built-in `demo` search source                                    |
+| `DEFAULT_SOURCES`                                  | No                                 | No                                          | Default search sources; current default is `openalex,semantic_scholar,arxiv` |
+| `SEMANTIC_SCHOLAR_API_KEY`                         | No                                 | No                                          | Improves Semantic Scholar access stability/quota                               |
+| `NCBI_API_KEY`                                     | No                                 | No                                          | Helps when you explicitly use `pubmed`                                       |
+| `CROSSREF_MAILTO`                                  | No                                 | No                                          | Recommended polite identifier for Crossref                                     |
+| `UNPAYWALL_EMAIL`                                  | No                                 | No                                          | Needed for Unpaywall OA PDF resolution                                         |
+| `EMBEDDING_PROVIDER` and `EMBEDDING_*`           | No                                 | No                                          | Only needed for real embeddings                                                |
+| `LLM_API_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | No                                 | No                                          | Only needed for LLM-backed summaries                                           |
+| `ZOTERO_*`                                         | No                                 | No                                          | Only needed for Zotero flows                                                   |
+
+### Local OpenClaw requirements
+
+If you run OpenClaw on your own machine instead of Docker:
+
+| Item                                                              | Required             | Notes                                                                                              |
+| ----------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------- |
+| A working local OpenClaw install                                  | Yes                  | Install/onboard OpenClaw first                                                                     |
+| Your own model/provider credentials in OpenClaw                   | Yes                  | This repository does not ship model API keys for your existing OpenClaw                            |
+| Built plugin runtime `openclaw-literature-plugin/dist/index.js` | Yes                  | Run `npm install` and `npm run build` before plugin install                                    |
+| `plugins.entries.literature.config.backendUrl`                  | Yes                  | Usually `http://127.0.0.1:8000`                                                                  |
+| Literature multi-agent config (`agents.list`)                   | Strongly recommended | Use `scripts/sync-openclaw-literature-config.ps1` instead of copying Docker config files by hand |
+
+### Docker OpenClaw requirements
+
+For Docker mode, create `.openclaw-docker/.env` from the versioned example:
+
+```powershell
+Copy-Item .openclaw-docker/.env.example .openclaw-docker/.env -Force
+```
+
+Then set:
+
+| Variable                   | Required                      | Notes                                                                           |
+| -------------------------- | ----------------------------- | ------------------------------------------------------------------------------- |
+| `OPENCLAW_GATEWAY_TOKEN` | Yes                           | Gateway auth token                                                              |
+| `LITERATURE_BACKEND_URL` | Yes                           | Literature backend URL used by the Docker gateway                               |
+| `DEEPSEEK_API_KEY`       | Yes with the current template | The current template defaults the primary model to `deepseek/deepseek-v4-pro` |
+| `PACKY_API_KEY`          | No by default                 | Only needed if you switch the active model/provider to Packy                    |
+
+`.openclaw-docker/openclaw.template.json` is Docker-oriented. It is not the right file to copy wholesale into an already-running personal OpenClaw install.
+
 ## Option 1: Start Only the Backend
 
 ### 1. Create or refresh the local Python environment
@@ -127,6 +194,8 @@ Copy-Item .env.example .env -Force
 
 Important note: this project loads `.env` with `override=True`, so values in `.env` win over shell environment variables.
 
+If you only want the smallest working local backend, the truly required settings are the three shown below.
+
 For the minimal host mode, these settings are enough:
 
 ```dotenv
@@ -151,6 +220,7 @@ Notes:
 - Use a PostgreSQL instance with the `pgvector` extension available. The easiest match is `pgvector/pgvector:pg16`.
 - The backend initializes the schema and runs `CREATE EXTENSION IF NOT EXISTS vector` automatically. There is no Alembic step in this repository.
 - If you do not need `/v1/ingest-pdf`, `literature_ingest_pdf`, `literature_ingest_fulltext`, or RAG over parsed PDFs, you can leave GROBID stopped.
+- `SEMANTIC_SCHOLAR_API_KEY`, `NCBI_API_KEY`, `CROSSREF_MAILTO`, and `UNPAYWALL_EMAIL` are useful enhancements, not startup blockers.
 
 ### 2. Start local infrastructure for the full host mode
 
@@ -257,6 +327,8 @@ openclaw doctor
 openclaw gateway status
 ```
 
+Your local OpenClaw must already have a working model/provider configured. This repository adds the literature plugin and agent layout, but it does not inject model API keys into an existing OpenClaw installation.
+
 ### 7. Install this repository's plugin
 
 Build the plugin runtime entry first. This step is required for local manual install because the package declares `openclaw.runtimeExtensions = ./dist/index.js`, and OpenClaw loads that built JS file at install/runtime time.
@@ -290,6 +362,49 @@ If you skip `npm run build`, local install commonly fails with:
 - `Also not a valid hook pack: Error: package.json missing openclaw.hooks`
 
 In this repository, the first line is the real cause: the compiled runtime entry does not exist yet. The hook-pack message is only a secondary fallback error and can be ignored once `dist/index.js` has been built.
+
+### 7.1 Sync the literature agent layout into an existing OpenClaw install
+
+Plugin install is not enough by itself for this repository's multi-agent behavior. OpenClaw can load the plugin and its bundled skills, but it does not automatically inject this repository's full `agents.list` policy into someone else's existing `openclaw.json`.
+
+Use the repo helper after plugin install:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/sync-openclaw-literature-config.ps1
+```
+
+On Linux/macOS:
+
+```bash
+bash scripts/sync-openclaw-literature-config.sh
+```
+
+Common variants:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/sync-openclaw-literature-config.ps1 -BackendUrl http://127.0.0.1:8000
+powershell -ExecutionPolicy Bypass -File scripts/sync-openclaw-literature-config.ps1 -SetAsDefault
+powershell -ExecutionPolicy Bypass -File scripts/sync-openclaw-literature-config.ps1 -DryRun
+```
+
+```bash
+LITERATURE_BACKEND_URL=http://127.0.0.1:8000 bash scripts/sync-openclaw-literature-config.sh
+bash scripts/sync-openclaw-literature-config.sh --backend-url http://127.0.0.1:8000 --set-as-default
+bash scripts/sync-openclaw-literature-config.sh --dry-run
+```
+
+What it does:
+
+- reads the active OpenClaw config through the official `openclaw config` CLI
+- merges the four literature agents by `id`
+- merges `plugins.entries.literature`
+- validates the result with `openclaw config validate`
+
+`-DryRun` prints the JSON patch that would be applied, without writing anything.
+
+If you do not pass `-BackendUrl` or `--backend-url`, both scripts will use `LITERATURE_BACKEND_URL` when it is set, and otherwise fall back to `http://127.0.0.1:8000`.
+
+This is intentionally different from copying `.openclaw-docker/openclaw.template.json` or `.openclaw-docker/openclaw.json` wholesale. Those files are Docker-specific and may not fit an already-running personal OpenClaw setup.
 
 Restart the Gateway:
 
@@ -419,9 +534,15 @@ The `.openclaw-docker/` directory is required by `docker compose` but is **gitig
 New-Item -ItemType Directory -Path ".openclaw-docker" -Force
 
 @"
-PACKY_API_KEY=your-packy-api-key
 OPENCLAW_GATEWAY_TOKEN=your-gateway-token
+DEEPSEEK_API_KEY=your-deepseek-api-key
 "@ | Out-File -FilePath ".openclaw-docker/.env" -Encoding utf8
+```
+
+Or copy the versioned example:
+
+```powershell
+Copy-Item ".openclaw-docker/.env.example" ".openclaw-docker/.env" -Force
 ```
 
 **Step 2**: Create the config rendering script:
@@ -434,7 +555,7 @@ const templatePath = "/home/node/.openclaw/openclaw.template.json";
 const outputPath = "/home/node/.openclaw/openclaw.json";
 let content = fs.readFileSync(templatePath, "utf8");
 
-for (const key of ["PACKY_API_KEY", "OPENCLAW_GATEWAY_TOKEN"]) {
+for (const key of ["PACKY_API_KEY", "DEEPSEEK_API_KEY", "OPENCLAW_GATEWAY_TOKEN", "LITERATURE_BACKEND_URL"]) {
   content = content.replaceAll(`$${"{"}${key}}`, process.env[key] ?? "");
 }
 
@@ -442,7 +563,7 @@ fs.writeFileSync(outputPath, content, "utf8");
 '@ | Out-File -FilePath ".openclaw-docker/render-config.mjs" -Encoding utf8 -NoNewline
 ```
 
-**Step 3**: Create the agent config template. Copy `openclaw.config.example.json` as a starting point, but use `${PACKY_API_KEY}` and `${OPENCLAW_GATEWAY_TOKEN}` as placeholders for sensitive values:
+**Step 3**: Create the agent config template. Copy `openclaw.config.example.json` as a starting point, but use `${DEEPSEEK_API_KEY}`, `${OPENCLAW_GATEWAY_TOKEN}`, and `${LITERATURE_BACKEND_URL}` as the important placeholders for the current default model setup:
 
 ```powershell
 # Quick: copy the example and adjust manually
@@ -451,17 +572,20 @@ Copy-Item "openclaw.config.example.json" ".openclaw-docker/openclaw.template.jso
 
 Then edit `.openclaw-docker/openclaw.template.json` and make these changes:
 
-- Replace the hardcoded `apiKey` value under `models.providers.packyapi` with `"${PACKY_API_KEY}"`
+- Replace the hardcoded `apiKey` value under `models.providers.deepseek` with `"${DEEPSEEK_API_KEY}"`
 - Replace the hardcoded gateway `token` value with `"${OPENCLAW_GATEWAY_TOKEN}"`
-- Change `backendUrl` from `http://127.0.0.1:8000` to `http://literature-backend:8000`
+- Change `backendUrl` from `http://127.0.0.1:8000` to `"${LITERATURE_BACKEND_URL}"`
 
 These three files are all you need. Everything else under `.openclaw-docker/` is auto-generated by OpenClaw on first run.
 
 Before starting Docker, set the secrets in `.openclaw-docker/.env`:
 
 ```dotenv
-PACKY_API_KEY=...
 OPENCLAW_GATEWAY_TOKEN=...
+LITERATURE_BACKEND_URL=http://literature-backend:8000
+DEEPSEEK_API_KEY=...
+# Only needed if you later switch the active model/provider to Packy:
+PACKY_API_KEY=...
 ```
 
 If you want real metadata enhancement or Zotero sync, also review:
@@ -557,6 +681,31 @@ http://literature-backend:8000
 The config template lives at `.openclaw-docker/openclaw.template.json`. `render-config.mjs` renders it to `.openclaw-docker/openclaw.json` when the gateway container starts.
 
 The backend container is built from `Dockerfile.backend`, which uses a uv-based Python image and keeps uv's cache plus the virtual environment in Docker volumes.
+
+## Official OpenClaw Notes For Sharing Agent Settings
+
+OpenClaw's official docs split responsibilities like this:
+
+- plugins install tools and can bundle skills
+- skills can also be installed and inspected separately
+- persistent agent permissions, roles, and subagent allowlists live in OpenClaw config
+- config changes are meant to be applied and validated through the `openclaw config` CLI
+
+So for this repository, the recommended way to share the literature agent setup with someone who already runs OpenClaw is:
+
+1. install the plugin
+2. merge the literature agent config into the active config with `scripts/sync-openclaw-literature-config.ps1`
+3. run `openclaw config validate`
+
+Do not tell users to copy `.openclaw-docker/openclaw.json` wholesale into an existing personal install.
+
+Relevant official docs:
+
+- https://docs.openclaw.ai/cli/plugins
+- https://docs.openclaw.ai/cli/skills
+- https://docs.openclaw.ai/tools/plugin
+- https://docs.openclaw.ai/tools/skills
+- https://docs.openclaw.ai/cli/config
 
 ## Common Startup Notes
 

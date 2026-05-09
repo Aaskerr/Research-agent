@@ -14,6 +14,7 @@ node_modules/
 .openclaw-docker/*
 !.openclaw-docker/openclaw.template.json
 !.openclaw-docker/render-config.mjs
+!.openclaw-docker/.env.example
 .vscode/
 .codex/
 *.log

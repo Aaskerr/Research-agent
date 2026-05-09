@@ -167,7 +167,7 @@
       "literature": {
         "enabled": true,
         "config": {
-          "backendUrl": "http://literature-backend:8000"
+          "backendUrl": "${LITERATURE_BACKEND_URL}"
         }
       }
     }

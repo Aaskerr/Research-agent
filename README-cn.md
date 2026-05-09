@@ -23,7 +23,74 @@
 如果你现在主要想开发或测试后端 API，建议先用方式 1。
 如果你想验证 OpenClaw 工具调用，再使用方式 2 或方式 3。
 
-## 二、方式 1：只启动后端
+## 二、启动前必看配置清单
+
+在真正执行启动命令前，先确定你要跑哪一种模式：
+
+- 最小可运行后端：本机 FastAPI + 内存仓库
+- 本机完整后端：FastAPI + PostgreSQL + Redis + 可选 GROBID
+- 本机 OpenClaw：你自己已有的 OpenClaw + 本仓库插件 + backend
+- Docker 全栈：backend + 数据库 + Redis + Celery + OpenClaw Gateway
+
+### Backend `.env`
+
+如果你想保留一份稳定的本地后端配置，先复制：
+
+```powershell
+Copy-Item .env.example .env -Force
+```
+
+可以这样理解各个变量：
+
+| 变量                                                 | 最小本机后端是否必选 | 完整后端是否必选                             | 作用                                                         |
+| ---------------------------------------------------- | -------------------- | -------------------------------------------- | ------------------------------------------------------------ |
+| `REPOSITORY_BACKEND`                               | 是：设为 `memory`  | 是：设为 `postgres`                        | 选择内存仓库还是 PostgreSQL                                  |
+| `CELERY_TASK_ALWAYS_EAGER`                         | 是：设为 `true`    | 是：设为 `false`                           | 最小模式内联执行任务；完整模式走 Redis/Celery                |
+| `DATABASE_URL`                                     | 否                   | 当 `REPOSITORY_BACKEND=postgres` 时必选    | PostgreSQL 连接串                                            |
+| `REDIS_URL`                                        | 否                   | 当 `CELERY_TASK_ALWAYS_EAGER=false` 时必选 | Redis broker/result backend                                  |
+| `GROBID_URL`                                       | 否                   | 只有需要结构化 PDF 解析时才必选              | GROBID 服务地址                                              |
+| `APP_ENABLE_DEMO_SOURCE`                           | 否                   | 否                                           | 启用内置 `demo` 检索源                                     |
+| `DEFAULT_SOURCES`                                  | 否                   | 否                                           | 默认检索源，当前默认值是 `openalex,semantic_scholar,arxiv` |
+| `SEMANTIC_SCHOLAR_API_KEY`                         | 否                   | 否                                           | 提高 Semantic Scholar 稳定性/配额                            |
+| `NCBI_API_KEY`                                     | 否                   | 否                                           | 只有显式使用 `pubmed` 时更有帮助                           |
+| `CROSSREF_MAILTO`                                  | 否                   | 否                                           | 建议为 Crossref 设置规范身份标识                             |
+| `UNPAYWALL_EMAIL`                                  | 否                   | 否                                           | 通过 Unpaywall 解析开放获取 PDF 时需要                       |
+| `EMBEDDING_PROVIDER` 和 `EMBEDDING_*`            | 否                   | 否                                           | 只有启用真实 embedding 时需要                                |
+| `LLM_API_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL` | 否                   | 否                                           | 只有启用 LLM 摘要时需要                                      |
+| `ZOTERO_*`                                         | 否                   | 否                                           | 只有 Zotero 链路需要                                         |
+
+### 本机 OpenClaw 的必备条件
+
+如果你不是用 Docker，而是想把插件接到你自己已经在跑的 OpenClaw 上：
+
+| 项目                                                            | 是否必选 | 说明                                                                              |
+| --------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------- |
+| 一个可用的本机 OpenClaw 安装                                    | 是       | 先完成 OpenClaw 安装 / onboard                                                    |
+| 你自己的模型 / provider 凭据                                    | 是       | 本仓库不会替你给现有 OpenClaw 注入模型 API key                                    |
+| 已构建的插件运行时 `openclaw-literature-plugin/dist/index.js` | 是       | 必须先 `npm install` + `npm run build` 再安装插件                             |
+| `plugins.entries.literature.config.backendUrl`                | 是       | 通常设为 `http://127.0.0.1:8000`                                                |
+| literature 多智能体配置（`agents.list`）                      | 强烈建议 | 用 `scripts/sync-openclaw-literature-config.ps1` 合并，不要手抄 Docker 配置文件 |
+
+### Docker OpenClaw 的必备条件
+
+Docker 模式下，先从版本化模板创建 `.openclaw-docker/.env`：
+
+```powershell
+Copy-Item .openclaw-docker/.env.example .openclaw-docker/.env -Force
+```
+
+然后设置：
+
+| 变量                       | 是否必选         | 说明                                              |
+| -------------------------- | ---------------- | ------------------------------------------------- |
+| `OPENCLAW_GATEWAY_TOKEN` | 是               | Gateway 鉴权 token                                |
+| `LITERATURE_BACKEND_URL` | 是               | 明确Literature backend监听地址                    |
+| `DEEPSEEK_API_KEY`       | 按当前模板是必选 | 当前模板默认主模型是 `deepseek/deepseek-v4-pro` |
+| `PACKY_API_KEY`          | 默认不是必选     | 只有切到 Packy provider 时才需要                  |
+
+`.openclaw-docker/openclaw.template.json` 是 Docker 定向配置，不适合整体复制进一个已经在运行的个人 OpenClaw 安装。
+
+## 三、方式 1：只启动后端
 
 ### 1. 创建或刷新本地 Python 环境
 
@@ -100,7 +167,7 @@ uv run uvicorn literature_backend.main:app --reload --host 127.0.0.1 --port 8000
 - `CELERY_TASK_ALWAYS_EAGER='true'` 会让 tracking 任务在当前进程内直接执行，不依赖 Redis。
 - 这是当前在 Windows 上做后端开发最省心的路径。
 
-## 三、方式 2：本机 OpenClaw + 本机后端
+## 四、方式 2：本机 OpenClaw + 本机后端
 
 如果你想在本机直接运行 OpenClaw，而不是放到 Docker 里，可以用这个方式。
 
@@ -118,6 +185,8 @@ Copy-Item .env.example .env -Force
 ```
 
 重要说明：项目会以 `override=True` 方式加载 `.env`，所以 `.env` 中的值会覆盖 shell 里的同名环境变量。
+
+如果你只想先跑通最小本机后端，真正必选的是下面这三项：
 
 最小本机模式至少这样配：
 
@@ -143,6 +212,7 @@ APP_ENABLE_DEMO_SOURCE=true
 - PostgreSQL 必须带 `pgvector` 扩展；最容易对齐当前仓库的方式是直接用 `pgvector/pgvector:pg16`。
 - 这个仓库没有 Alembic 迁移步骤。后端启动时会自动初始化 schema，并执行 `CREATE EXTENSION IF NOT EXISTS vector`。
 - 如果你不需要 `/v1/ingest-pdf`、`literature_ingest_pdf`、`literature_ingest_fulltext` 或基于 PDF 解析结果的 RAG，可以先不启动 GROBID。
+- `SEMANTIC_SCHOLAR_API_KEY`、`NCBI_API_KEY`、`CROSSREF_MAILTO`、`UNPAYWALL_EMAIL` 都属于增强项，不是启动阻塞项。
 
 ### 2. 为完整本机模式启动外围组件
 
@@ -249,6 +319,8 @@ openclaw doctor
 openclaw gateway status
 ```
 
+你的本机 OpenClaw 必须自己已经配置好可用的模型/provider。本仓库只负责注入 literature 插件和 agent 布局，不会替已有 OpenClaw 安装写入模型 API key。
+
 ### 7. 安装本仓库的插件
 
 先构建插件运行时入口。这一步在“本机手动安装插件”时是必须的，因为当前包声明了 `openclaw.runtimeExtensions = ./dist/index.js`，OpenClaw 安装和运行时会直接加载这个编译后的 JS 文件。
@@ -282,6 +354,49 @@ openclaw plugins doctor
 - `Also not a valid hook pack: Error: package.json missing openclaw.hooks`
 
 在这个仓库里，真正的根因是第一条：编译后的运行时入口还不存在。后面的 hook-pack 报错只是附带的 fallback 提示，`dist/index.js` 构建出来之后通常就会消失。
+
+### 7.1 把 literature agent 配置同步到现有 OpenClaw
+
+仅仅安装插件，对于这个仓库的多智能体行为还不够。OpenClaw 可以加载插件和其打包的 skills，但不会自动把本仓库完整的 `agents.list` 权限/职责策略直接注入到别人的现有 `openclaw.json`。
+
+插件安装完成后，直接使用仓库脚本：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/sync-openclaw-literature-config.ps1
+```
+
+Linux/macOS 可直接使用 Bash 版：
+
+```bash
+bash scripts/sync-openclaw-literature-config.sh
+```
+
+常见变体：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/sync-openclaw-literature-config.ps1 -BackendUrl http://127.0.0.1:8000
+powershell -ExecutionPolicy Bypass -File scripts/sync-openclaw-literature-config.ps1 -SetAsDefault
+powershell -ExecutionPolicy Bypass -File scripts/sync-openclaw-literature-config.ps1 -DryRun
+```
+
+```bash
+LITERATURE_BACKEND_URL=http://127.0.0.1:8000 bash scripts/sync-openclaw-literature-config.sh
+bash scripts/sync-openclaw-literature-config.sh --backend-url http://127.0.0.1:8000 --set-as-default
+bash scripts/sync-openclaw-literature-config.sh --dry-run
+```
+
+这个脚本会：
+
+- 通过官方 `openclaw config` CLI 读取当前活动配置
+- 按 `id` 合并四个 literature agents
+- 合并 `plugins.entries.literature`
+- 最后运行 `openclaw config validate`
+
+`-DryRun` 会把将要应用的 JSON patch 打印出来，但不会真正写入。
+
+如果你没有显式传 `-BackendUrl` 或 `--backend-url`，两个脚本都会优先读取 `LITERATURE_BACKEND_URL`；如果这个环境变量也没设，才会回退到 `http://127.0.0.1:8000`。
+
+这和直接整体复制 `.openclaw-docker/openclaw.template.json` 或 `.openclaw-docker/openclaw.json` 是不同的。后者是 Docker 定向配置，不一定适合已经在跑的个人 OpenClaw。
 
 重启 Gateway：
 
@@ -376,7 +491,7 @@ Find papers from 2021 to 2026 about multi-agent RAG for medical question answeri
 - 这个模式里 backend 和 OpenClaw 运行在宿主机上，但 PostgreSQL / Redis / GROBID 完全可以用独立容器托管，这也是当前最省事的做法。
 - 如果你只想确认后端逻辑，请先直接调用 HTTP API，不要一开始就把问题扩大到 OpenClaw。
 
-## 四、方式 3：启动 Docker 全栈
+## 五、方式 3：启动 Docker 全栈
 
 如果你想把 PostgreSQL、pgvector 路径、Redis、Celery、OpenClaw Gateway 都一起带起来，推荐使用这个方式。
 
@@ -428,9 +543,15 @@ ghcr.io/openclaw/openclaw@sha256:1e6e1b562bbaa4816005f7a379fe2f5bc894289a08c0631
 New-Item -ItemType Directory -Path ".openclaw-docker" -Force
 
 @"
-PACKY_API_KEY=你的-packy-api-key
 OPENCLAW_GATEWAY_TOKEN=你的-gateway-token
+DEEPSEEK_API_KEY=你的-deepseek-api-key
 "@ | Out-File -FilePath ".openclaw-docker/.env" -Encoding utf8
+```
+
+或者直接复制仓库里版本化的模板：
+
+```powershell
+Copy-Item ".openclaw-docker/.env.example" ".openclaw-docker/.env" -Force
 ```
 
 **第二步**：创建配置渲染脚本：
@@ -443,7 +564,7 @@ const templatePath = "/home/node/.openclaw/openclaw.template.json";
 const outputPath = "/home/node/.openclaw/openclaw.json";
 let content = fs.readFileSync(templatePath, "utf8");
 
-for (const key of ["PACKY_API_KEY", "OPENCLAW_GATEWAY_TOKEN"]) {
+for (const key of ["PACKY_API_KEY", "DEEPSEEK_API_KEY", "OPENCLAW_GATEWAY_TOKEN", "LITERATURE_BACKEND_URL"]) {
   content = content.replaceAll(`$${"{"}${key}}`, process.env[key] ?? "");
 }
 
@@ -459,9 +580,9 @@ Copy-Item "openclaw.config.example.json" ".openclaw-docker/openclaw.template.jso
 
 然后编辑 `.openclaw-docker/openclaw.template.json`，做以下修改：
 
-- `models.providers.packyapi.apiKey` 的值改为 `"${PACKY_API_KEY}"`
+- `models.providers.deepseek.apiKey` 的值改为 `"${DEEPSEEK_API_KEY}"`
 - gateway auth token 的值改为 `"${OPENCLAW_GATEWAY_TOKEN}"`
-- 插件 `backendUrl` 从 `http://127.0.0.1:8000` 改为 `http://literature-backend:8000`
+- 插件 `backendUrl` 从 `http://127.0.0.1:8000` 改为 `"${LITERATURE_BACKEND_URL}"`
 
 以上三个文件准备好后即可启动。`.openclaw-docker/` 下的其他所有内容（如 `openclaw.json`、`agents/`、`workspace/`、`extensions/` 等）都是首次运行时由 OpenClaw 自动生成的。
 
@@ -470,8 +591,11 @@ Copy-Item "openclaw.config.example.json" ".openclaw-docker/openclaw.template.jso
 确认 `.openclaw-docker/.env` 中至少有：
 
 ```dotenv
-PACKY_API_KEY=...
 OPENCLAW_GATEWAY_TOKEN=...
+LITERATURE_BACKEND_URL=http://literature-backend:8000
+DEEPSEEK_API_KEY=...
+# 只有切到 Packy provider 时才需要：
+PACKY_API_KEY=...
 ```
 
 如果你希望真实使用元数据增强或 Zotero，同样建议检查：
@@ -574,7 +698,30 @@ Gateway 容器启动时会运行 `render-config.mjs`，把模板渲染为 `.open
 
 后端容器由 `Dockerfile.backend` 构建，基础镜像为 uv Python 镜像，并通过 Docker volume 保存 uv cache 和虚拟环境。
 
-## 五、通用注意事项
+## 六、在别人的 OpenClaw 上同步 agent 设置的正确方式
+
+根据 OpenClaw 官方文档，职责边界大致是这样：
+
+- plugin 负责安装工具，并可以打包 skills
+- skills 也可以通过 OpenClaw 的 skills 体系单独安装/查看
+- 持久化的 agent 权限、角色、subagent allowlist 属于 OpenClaw config
+- config 的正确编辑、patch、校验方式，应通过 `openclaw config` CLI 完成
+
+因此，这个仓库不推荐让用户把 `.openclaw-docker/openclaw.json` 整个复制到自己已有的 OpenClaw 安装里。更友好的官方对齐路径是：
+
+1. 安装插件
+2. 用 `scripts/sync-openclaw-literature-config.ps1` 把 literature agent 配置合并进当前活动配置
+3. 运行 `openclaw config validate`
+
+相关官方文档：
+
+- https://docs.openclaw.ai/cli/plugins
+- https://docs.openclaw.ai/cli/skills
+- https://docs.openclaw.ai/tools/plugin
+- https://docs.openclaw.ai/tools/skills
+- https://docs.openclaw.ai/cli/config
+
+## 七、通用注意事项
 
 - 使用 `uv`，不要使用 Conda。
 - 在 Windows 上建议优先使用项目内本地缓存目录，例如 `.uv-cache2`。
@@ -588,7 +735,7 @@ Gateway 容器启动时会运行 `render-config.mjs`，把模板渲染为 `.open
 - 当前已知问题是：即使 backend 正常，OpenClaw Gateway 仍有可能在 `starting channels and sidecars...` 阶段不稳定。
 - 如果拉取 `ghcr.io/astral-sh/uv:python3.13-bookworm-slim` 或 OpenClaw 基础镜像时出现 `unexpected EOF` 或超时，通常是网络问题，等待稳定后重试即可。
 
-## 六、当前 RAG 是怎么工作的
+## 八、当前 RAG 是怎么工作的
 
 当前 RAG 流程是：
 
@@ -642,7 +789,7 @@ EMBEDDING_DIMENSIONS=1536
 - 如果你切换了 embedding provider 或维度，已经 ingest 过的全文需要重新 ingest，才能重新生成 chunk embedding。
 - 如果 PostgreSQL schema 已经按错误维度建好了，重新 ingest 之前需要先重建 schema 或数据库，否则向量写入可能失败。
 
-## 七、快速核对清单
+## 九、快速核对清单
 
 启动后，最小健康信号应当包括：
 
@@ -659,7 +806,7 @@ EMBEDDING_DIMENSIONS=1536
   - `POST /v1/export`
   - `POST /v1/downloads/save`
 
-## 八、当前插件暴露的工具
+## 十、当前插件暴露的工具
 
 插件目录位于：
 
@@ -684,7 +831,7 @@ openclaw-literature-plugin/
 本地 OpenClaw 运行时，可使用 `openclaw.config.example.json` 作为受限 agent 配置模板。
 Docker 运行时，插件后端地址通过 `.openclaw-docker/openclaw.template.json` 配置。
 
-## 九、相关项目文档
+## 十一、相关项目文档
 
 - `PROJECT.md`：项目完整方案
 - `PROCESS.md`：当前实现进度、已完成与未完成内容
