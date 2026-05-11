@@ -11,6 +11,7 @@ celery_app = Celery(
     "literature_backend",
     broker=broker_url,
     backend=broker_url,
+    include=["literature_backend.tasks"],
 )
 celery_app.conf.update(
     task_serializer="json",
