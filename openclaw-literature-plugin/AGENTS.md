@@ -9,11 +9,13 @@ openclaw-literature-plugin/
 ├── package.json              # Dependencies, build scripts, OpenClaw fields
 ├── tsconfig.json             # TypeScript strict config
 ├── dist/                     # Compiled runtime entry (dist/index.js)
-└── skills/                   # Agent SKILL.md definitions (4 agents)
+└── skills/                   # Agent SKILL.md definitions (6 agents)
     ├── literature-research/  # Orchestrator agent
     ├── literature-searcher/  # Search agent
     ├── literature-reader/    # PDF/RAG agent
-    └── literature-writer/    # Cluster/export agent
+    ├── literature-writer/    # Cluster/export agent
+    ├── literature-analyst/   # PDF summarization + deep analysis agent (NEW)
+    └── literature-presenter/ # HTML presentation generation agent (NEW)
 ```
 
 ## WHERE TO LOOK
@@ -23,6 +25,7 @@ openclaw-literature-plugin/
 | Change agent tool set | `skills/*/SKILL.md` + config templates | Also update `openclaw.config.example.json` and `.openclaw-docker/openclaw.template.json` |
 | Change manifest | `openclaw.plugin.json` | Verify official docs first — never guess manifest fields |
 | Debug tool routing | Check agent `tools.allow` in config templates | `deny` removal alone insufficient; must be in `allow` |
+| Add new agent | `skills/*/SKILL.md` + config templates | One SKILL.md per agent directory |
 
 ## CONVENTIONS
 - Plugin is a TOOL ADAPTER only — HTTP forwarders, zero business logic
@@ -32,6 +35,7 @@ openclaw-literature-plugin/
 - Never guess `package.json` OpenClaw fields (`extensions`, `runtimeExtensions`) — check official docs
 - Rebuild `dist/` after any code change; never leave stale runtime artifacts
 - Runtime entry source: `index.ts` → compiled to `dist/index.js`
+- Two new agents were added (2026-05): `literature-analyst` (PDF summarization + RAG) and `literature-presenter` (HTML generation). Their tools follow the same HTTP-forwarder pattern as all other tools.
 
 ## ANTI-PATTERNS
 - NEVER put search/parsing/clustering/export logic in the plugin (use backend)

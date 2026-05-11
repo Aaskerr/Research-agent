@@ -1,10 +1,10 @@
 # PROJECT KNOWLEDGE BASE
 
-**Generated:** 2026-05-09T17:43:58+08:00 | **Commit:** 833e58d | **Branch:** main
+**Generated:** 2026-05-11T17:43:58+08:00 | **Commit:** 833e58d | **Branch:** main
 
 ## OVERVIEW
 
-Research agent: FastAPI literature backend + OpenClaw TypeScript plugin. Multi-agent orchestration for academic literature search, ingest, synthesis, and export.
+Research agent: FastAPI literature backend + OpenClaw TypeScript plugin. Multi-agent orchestration for academic literature search, ingest, synthesis, export, summarization, and presentation generation.
 
 ## Project map
 
@@ -88,6 +88,7 @@ uv run pytest tests/test_exporter.py
 | `SemanticScholarClient` | Client | `literature_backend/services/clients/semantic_scholar.py` | Semantic Scholar adapter |
 | `settings` | Config | `literature_backend/config.py` | Pydantic Settings singleton |
 | `createLiteraturePlugin` | Plugin | `openclaw-literature-plugin/index.ts` | Plugin registration entry |
+| `PresentationService` | Service | `literature_backend/services/presentation.py` | LLM HTML presentation generation |
 
 ## Current architecture
 
@@ -112,6 +113,8 @@ uv run pytest tests/test_exporter.py
 | `literature-searcher` | Search / metadata | `literature_search`, `literature_enrich`, `literature_get_papers`, `session_status`, `read`, `edit`, `write` |
 | `literature-reader` | PDF ingest / RAG / upload | `literature_ingest_pdf`, `literature_ingest_fulltext`, `literature_rag_query`, `literature_upload_pdf`, `session_status`, `read`, `edit`, `write` |
 | `literature-writer` | Cluster / export / save files | `literature_cluster_papers`, `literature_export`, `literature_save_download`, `session_status`, `read`, `edit`, `write` |
+| `literature-analyst` | PDF summarization + deep analysis | `literature_upload_pdf`, `literature_summarize_paper`, `literature_rag_query`, `session_status`, `read`, `edit`, `write` |
+| `literature-presenter` | HTML presentation generation | `literature_generate_html`, `literature_cluster_papers`, `literature_save_download`, `session_status`, `read`, `edit`, `write` |
 
 ### Important agent behavior rules
 
@@ -119,10 +122,12 @@ uv run pytest tests/test_exporter.py
 - `literature` must never spawn to `literature` itself.
 - Do not use `sessions_list` to guess legal spawn targets; use the configured routing rules in `skills/literature-research/SKILL.md`.
 - All literature agents are allowed to use `read` / `edit` / `write` in their own workspace. Do not re-disable these without a deliberate design review.
+- `literature-analyst` handles PDF upload + summarization + RAG Q&A in sequence; the orchestrator routes "analyze this PDF" tasks here.
+- `literature-presenter` generates standalone HTML pages; the orchestrator must use `MEDIA: <download_url>` to deliver HTML files to users.
 
 ## Current tool set
 
-### Plugin tools (10)
+### Plugin tools (12)
 
 | Tool | Purpose |
 |---|---|
@@ -136,6 +141,8 @@ uv run pytest tests/test_exporter.py
 | `literature_export` | BibTeX / RIS / Zotero JSON export |
 | `literature_get_papers` | Fetch by `run_id` or `paper_ids` |
 | `literature_save_download` | Save arbitrary text to downloadable file |
+| `literature_summarize_paper` | Structured LLM paper summary (one-sentence, problem, method, findings) |
+| `literature_generate_html` | LLM-generated HTML presentation page from paper data |
 
 ### Plugin HTTP routes (2)
 

@@ -4,7 +4,7 @@ This repository implements an MVP for an OpenClaw-based literature research agen
 
 The first implementation focuses on a maintainable backend and a thin OpenClaw plugin:
 
-- FastAPI backend for search, ranking, summarization, synthesis, and export.
+- FastAPI backend for: search, ranking, clustering, export, PDF paper summarization, multi-round RAG querying, and LLM-generated HTML presentation pages.
 - Modular source clients for OpenAlex, Semantic Scholar, and arXiv.
 - In-memory repository for MVP development.
 - OpenClaw plugin skeleton exposing `literature_*` tools.
@@ -85,6 +85,11 @@ Then set:
 | `LITERATURE_BACKEND_URL` | Yes                           | Literature backend URL used by the Docker gateway                               |
 | `DEEPSEEK_API_KEY`       | Yes with the current template | The current template defaults the primary model to `deepseek/deepseek-v4-pro` |
 | `PACKY_API_KEY`          | No by default                 | Only needed if you switch the active model/provider to Packy                    |
+
+> ⚠️ **Important**: `LITERATURE_BACKEND_URL` must be `http://literature-backend:8000` for Docker mode.
+> Using `http://localhost:8000` will cause all tool calls to fail with "fetch failed" because
+> `localhost` inside the OpenClaw container points to itself, not the backend.
+> The `.env.example` already has the correct value.
 
 `.openclaw-docker/openclaw.template.json` is Docker-oriented. It is not the right file to copy wholesale into an already-running personal OpenClaw install.
 
@@ -362,6 +367,18 @@ If you skip `npm run build`, local install commonly fails with:
 - `Also not a valid hook pack: Error: package.json missing openclaw.hooks`
 
 In this repository, the first line is the real cause: the compiled runtime entry does not exist yet. The hook-pack message is only a secondary fallback error and can be ignored once `dist/index.js` has been built.
+
+### New Features (2026-05)
+
+Two new capabilities were added:
+
+| Feature | Agent | Tools |
+|---------|-------|-------|
+| PDF summarization | `literature-analyst` | `literature_upload_pdf` → `literature_summarize_paper` → `literature_rag_query` |
+| HTML presentations | `literature-presenter` | `literature_generate_html`, `literature_cluster_papers` |
+
+- **PDF summarization**: Upload a PDF → extract full text → LLM generates structured summary (one-sentence, problem, method, findings). Then supports multi-round RAG Q&A against the ingested paper.
+- **HTML presentations**: Generate self-contained, beautifully styled HTML pages from paper data or domain analysis. Three visual styles: modern, academic, minimal. No external CSS dependencies.
 
 ### 7.1 Sync the literature agent layout into an existing OpenClaw install
 

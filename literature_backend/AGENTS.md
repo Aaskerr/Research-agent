@@ -1,7 +1,7 @@
 # literature_backend
 
 ## OVERVIEW
-FastAPI backend for literature research — all product logic lives here.
+FastAPI backend for literature research — all product logic lives here. Includes summarization API and HTML presentation generation.
 
 ## STRUCTURE
 ```
@@ -11,8 +11,8 @@ literature_backend/
 ├── dependencies.py    # Dependency injection factories (~214 lines)
 ├── celery_app.py      # Celery task queue config
 ├── tasks.py           # Async task definitions
-├── api/               # FastAPI route handlers (14 routers)
-├── schemas/           # Pydantic request/response models (15 files)
+├── api/               # FastAPI route handlers (16 routers)
+├── schemas/           # Pydantic request/response models (16 files)
 ├── services/          # Core business logic (see services/AGENTS.md)
 └── utils/             # Shared utilities (2 files)
 ```
@@ -23,6 +23,8 @@ literature_backend/
 | Add new endpoint | `api/routes_*.py` → register in `main.py` | Each route file exports a `router` |
 | Add new Pydantic schema | `schemas/*.py` | One file per domain (search, export, paper, etc.) |
 | Add new service | `services/` + factory in `dependencies.py` | Follow the 3-step rule below |
+| Generate HTML presentations | `POST /v1/presentations/generate` via `routes_presentation.py` + `PresentationService` | LLM generates standalone HTML |
+| Summarize papers | `POST /v1/papers/summarize` via `routes_summarize.py` | Uses existing SummarizerService |
 | Add new external API client | `services/clients/` | Extend `base.py` abstract class |
 | Config/env changes | `config.py` | Uses `python-dotenv` with `override=True` |
 
@@ -42,6 +44,9 @@ literature_backend/
 - NEVER background-start uvicorn + sleep + curl for endpoint tests (use TestClient)
 
 ## NOTES
+- `literature_summarize_paper` tool calls `POST /v1/papers/summarize` which delegates to the existing `SummarizerService.summarize()`. No new business logic was added.
+- `literature_generate_html` calls `POST /v1/presentations/generate` which uses `PresentationService` (LLM-based HTML generation with template fallback).
+- `PresentationService` uses the existing `StructuredLLMClient`, `DownloadService`, and `LiteratureRepository` — no new infrastructure dependencies.
 - `literature_plan`, `literature_summarize`, `literature_synthesize` are not part of active plugin surface — do not reintroduce
 - `literature_get_papers` is retrieval-only; does not initiate search runs
 - For build/test/run commands see root AGENTS.md
