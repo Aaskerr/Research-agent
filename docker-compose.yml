@@ -20,6 +20,31 @@ services:
     ports:
       - "6379:6379"
 
+  ollama-backend:
+    image: ollama/ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    environment:
+      - OLLAMA_HOST=0.0.0.0
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - ollama list
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    # Uncomment below for GPU acceleration (NVIDIA Docker runtime required)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
   literature-backend:
     build:
       context: .
@@ -30,15 +55,20 @@ services:
       - postgres
       - grobid
       - redis
+      - ollama-backend
     ports:
       - "8000:8000"
     environment:
-      APP_ENABLE_DEMO_SOURCE: "true"
+      APP_ENABLE_DEMO_SOURCE: "false"
       REPOSITORY_BACKEND: "postgres"
       DATABASE_URL: "postgresql://literature:literature@postgres:5432/literature"
       GROBID_URL: "http://grobid:8070"
       SUMMARY_PROVIDER: "heuristic"
-      EMBEDDING_PROVIDER: "deterministic"
+      EMBEDDING_PROVIDER: "openai_compatible"
+      EMBEDDING_DIMENSIONS: 768
+      EMBEDDING_API_BASE_URL: "http://172.27.0.1:11434/v1"
+      EMBEDDING_API_KEY: "ollama"
+      EMBEDDING_MODEL: "nomic-embed-text"
       DEFAULT_SOURCES: "openalex,semantic_scholar,arxiv"
       SEMANTIC_SCHOLAR_API_KEY: ""
       UNPAYWALL_EMAIL: ""
@@ -74,7 +104,11 @@ services:
       DATABASE_URL: "postgresql://literature:literature@postgres:5432/literature"
       GROBID_URL: "http://grobid:8070"
       SUMMARY_PROVIDER: "heuristic"
-      EMBEDDING_PROVIDER: "deterministic"
+      EMBEDDING_PROVIDER: "openai_compatible"
+      EMBEDDING_DIMENSIONS: 768
+      EMBEDDING_API_BASE_URL: "http://ollama-backend:11434/v1"
+      EMBEDDING_API_KEY: "ollama"
+      EMBEDDING_MODEL: "nomic-embed-text"
       DEFAULT_SOURCES: "openalex,semantic_scholar,arxiv"
       REDIS_URL: "redis://redis:6379/0"
       CELERY_TASK_ALWAYS_EAGER: "false"
@@ -97,7 +131,11 @@ services:
       DATABASE_URL: "postgresql://literature:literature@postgres:5432/literature"
       GROBID_URL: "http://grobid:8070"
       SUMMARY_PROVIDER: "heuristic"
-      EMBEDDING_PROVIDER: "deterministic"
+      EMBEDDING_PROVIDER: "openai_compatible"
+      EMBEDDING_DIMENSIONS: 768
+      EMBEDDING_API_BASE_URL: "http://ollama-backend:11434/v1"
+      EMBEDDING_API_KEY: "ollama"
+      EMBEDDING_MODEL: "nomic-embed-text"
       DEFAULT_SOURCES: "openalex,semantic_scholar,arxiv"
       REDIS_URL: "redis://redis:6379/0"
       CELERY_TASK_ALWAYS_EAGER: "false"
@@ -183,6 +221,7 @@ services:
 volumes:
   backend-uv-cache:
   backend-venv:
+  ollama-data:
   openclaw-plugin-runtime-deps:
   openclaw-plugins:
   openclaw-tasks:

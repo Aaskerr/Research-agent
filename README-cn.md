@@ -8,7 +8,7 @@
 - 文献检索、规划、去重、排序
 - 元数据增强
 - 摘要、综述、导出
-- 全文 ingest、embedding、RAG
+- 全文 ingest、embedding、RAG，PDF 论文总结与多轮 RAG 问答，以及 LLM 生成的精美 HTML 演示页面
 - OpenClaw 插件与 `literature_*` 工具
 - PostgreSQL、GROBID、Redis、Celery、Docker Compose 基础接线
 
@@ -40,24 +40,48 @@
 Copy-Item .env.example .env -Force
 ```
 
-可以这样理解各个变量：
+所有环境变量及其默认值和允许值：
 
-| 变量                                                 | 最小本机后端是否必选 | 完整后端是否必选                             | 作用                                                         |
-| ---------------------------------------------------- | -------------------- | -------------------------------------------- | ------------------------------------------------------------ |
-| `REPOSITORY_BACKEND`                               | 是：设为 `memory`  | 是：设为 `postgres`                        | 选择内存仓库还是 PostgreSQL                                  |
-| `CELERY_TASK_ALWAYS_EAGER`                         | 是：设为 `true`    | 是：设为 `false`                           | 最小模式内联执行任务；完整模式走 Redis/Celery                |
-| `DATABASE_URL`                                     | 否                   | 当 `REPOSITORY_BACKEND=postgres` 时必选    | PostgreSQL 连接串                                            |
-| `REDIS_URL`                                        | 否                   | 当 `CELERY_TASK_ALWAYS_EAGER=false` 时必选 | Redis broker/result backend                                  |
-| `GROBID_URL`                                       | 否                   | 只有需要结构化 PDF 解析时才必选              | GROBID 服务地址                                              |
-| `APP_ENABLE_DEMO_SOURCE`                           | 否                   | 否                                           | 启用内置 `demo` 检索源                                     |
-| `DEFAULT_SOURCES`                                  | 否                   | 否                                           | 默认检索源，当前默认值是 `openalex,semantic_scholar,arxiv` |
-| `SEMANTIC_SCHOLAR_API_KEY`                         | 否                   | 否                                           | 提高 Semantic Scholar 稳定性/配额                            |
-| `NCBI_API_KEY`                                     | 否                   | 否                                           | 只有显式使用 `pubmed` 时更有帮助                           |
-| `CROSSREF_MAILTO`                                  | 否                   | 否                                           | 建议为 Crossref 设置规范身份标识                             |
-| `UNPAYWALL_EMAIL`                                  | 否                   | 否                                           | 通过 Unpaywall 解析开放获取 PDF 时需要                       |
-| `EMBEDDING_PROVIDER` 和 `EMBEDDING_*`            | 否                   | 否                                           | 只有启用真实 embedding 时需要                                |
-| `LLM_API_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL` | 否                   | 否                                           | 只有启用 LLM 摘要时需要                                      |
-| `ZOTERO_*`                                         | 否                   | 否                                           | 只有 Zotero 链路需要                                         |
+| 变量 | 类型 | 默认值 | 允许值 / 格式 | 用途 |
+|---|---|---|---|---|
+| **核心基础设施** ||||
+| `REPOSITORY_BACKEND` | 枚举 | `memory` | `memory` \| `postgres` | 内存仓库 vs PostgreSQL（需 `pgvector`） |
+| `APP_ENABLE_DEMO_SOURCE` | 布尔 | `false` | `true` \| `1` \| `yes` \| `on` | 启用内置 demo 检索源，无需外部 API 即可离线测试 |
+| `DEFAULT_SOURCES` | 逗号分隔 | `openalex,semantic_scholar,arxiv` | 可用数据源的任意子集 | 请求未指定来源时的默认检索源 |
+| `CELERY_TASK_ALWAYS_EAGER` | 布尔 | `false` | `true` \| `1` \| `yes` \| `on` | `true` = 内联运行任务；`false` = 走 Celery worker |
+| **数据库** ||||
+| `DATABASE_URL` | 字符串 | — | `postgresql://user:pass@host:5432/db` | `REPOSITORY_BACKEND=postgres` 时必填 |
+| `DATABASE_SCHEMA` | 字符串 | `public` | PostgreSQL schema 名 | 表和扩展所在的 schema |
+| **Redis / Celery** ||||
+| `REDIS_URL` | 字符串 | — | `redis://host:6379/0` | `CELERY_TASK_ALWAYS_EAGER=false` 时必填 |
+| **GROBID（结构化 PDF 解析）** ||||
+| `GROBID_URL` | 字符串 | — | `http://host:8070` | GROBID 服务地址。仅在需要结构化 PDF 全文提取时需要 |
+| `GROBID_TIMEOUT_SECONDS` | 浮点数 | `60` | 正数 | GROBID PDF 处理请求超时时间 |
+| **检索 API 密钥（均可选）** ||||
+| `SEMANTIC_SCHOLAR_API_KEY` | 字符串 | — | API 密钥字符串 | Semantic Scholar API 密钥，用于提高请求频率上限 |
+| `NCBI_API_KEY` | 字符串 | — | API 密钥字符串 | NCBI E-utilities 密钥，用于 PubMed 访问 |
+| `CROSSREF_MAILTO` | 字符串 | — | 邮箱地址 | Crossref API 的礼貌标识符 |
+| `UNPAYWALL_EMAIL` | 字符串 | — | 邮箱地址 | Unpaywall OA PDF 解析必需 |
+| **Embedding 向量化** ||||
+| `EMBEDDING_PROVIDER` | 字符串 | `deterministic` | `deterministic`（内置）或 provider 名 | Embedding 后端。`deterministic` = 无需外部 API |
+| `EMBEDDING_DIMENSIONS` | 整数 | `24` | ≥ 4 | 向量维度。deterministic 模式下建议保持 24 |
+| `EMBEDDING_API_BASE_URL` | 字符串 | — | `https://api.example.com/v1` | Embedding API 端点（仅非 deterministic 时需要） |
+| `EMBEDDING_API_KEY` | 字符串 | — | API 密钥字符串 | Embedding API provider 的密钥 |
+| `EMBEDDING_MODEL` | 字符串 | — | 模型 ID 字符串 | Embedding 模型名（如 `text-embedding-3-small`） |
+| **LLM（论文总结 + HTML 生成）** ||||
+| `SUMMARY_PROVIDER` | 枚举 | `auto` | `auto` \| `heuristic` \| `llm` | `auto` = 优先 LLM，失败降级启发式。`heuristic` = 仅规则。`llm` = 强制 LLM |
+| `LLM_API_BASE_URL` | 字符串 | — | `https://api.openai.com/v1` | OpenAI 兼容 API 端点 |
+| `LLM_API_KEY` | 字符串 | — | API 密钥字符串 | LLM API provider 的密钥 |
+| `LLM_MODEL` | 字符串 | — | 模型 ID（如 `gpt-4o`） | 用于总结和 HTML 生成的 LLM 模型 |
+| `LLM_TIMEOUT_SECONDS` | 浮点数 | `45` | 正数 | LLM API 调用超时时间 |
+| `RAG_CONTEXT_LIMIT` | 整数 | `6` | ≥ 1 | 每次 RAG 查询返回的最大文本块数 |
+| **Zotero 同步** ||||
+| `ZOTERO_API_KEY` | 字符串 | — | Zotero API 密钥 | Zotero 集成必需 |
+| `ZOTERO_LIBRARY_ID` | 字符串 | — | 数字 ID | Zotero 用户或群组库 ID |
+| `ZOTERO_LIBRARY_TYPE` | 枚举 | `users` | `users` \| `groups` | Zotero API 的库类型 |
+| **其他** ||||
+| `APP_NAME` | 字符串 | `Literature Research Backend` | 任意字符串 | API 文档中显示的应用名称 |
+| `REQUEST_TIMEOUT_SECONDS` | 浮点数 | `15` | 正数 | 外部 API 调用超时时间（CrossRef、Semantic Scholar 等） |
 
 ### 本机 OpenClaw 的必备条件
 
@@ -87,6 +111,11 @@ Copy-Item .openclaw-docker/.env.example .openclaw-docker/.env -Force
 | `LITERATURE_BACKEND_URL` | 是               | 明确Literature backend监听地址                    |
 | `DEEPSEEK_API_KEY`       | 按当前模板是必选 | 当前模板默认主模型是 `deepseek/deepseek-v4-pro` |
 | `PACKY_API_KEY`          | 默认不是必选     | 只有切到 Packy provider 时才需要                  |
+
+> ⚠️ **重要提示**：Docker 模式下 `LITERATURE_BACKEND_URL` 必须设为 `http://literature-backend:8000`。
+> 如果使用 `http://localhost:8000`，所有工具调用都会出现 "fetch failed" 错误，
+> 因为 Docker 容器内的 `localhost` 指向容器自身，而不是 backend。
+> `.env.example` 中已经预设了正确的值。
 
 `.openclaw-docker/openclaw.template.json` 是 Docker 定向配置，不适合整体复制进一个已经在运行的个人 OpenClaw 安装。
 
@@ -354,6 +383,18 @@ openclaw plugins doctor
 - `Also not a valid hook pack: Error: package.json missing openclaw.hooks`
 
 在这个仓库里，真正的根因是第一条：编译后的运行时入口还不存在。后面的 hook-pack 报错只是附带的 fallback 提示，`dist/index.js` 构建出来之后通常就会消失。
+
+### 新增功能（2026-05）
+
+新增了两项功能：
+
+| 功能 | Agent | 工具 |
+|------|-------|------|
+| PDF 论文总结 | `literature-analyst` | `literature_upload_pdf` → `literature_summarize_paper` → `literature_rag_query` |
+| HTML 演示页面 | `literature-presenter` | `literature_generate_html`, `literature_cluster_papers` |
+
+- **PDF 论文总结**：上传 PDF → 提取全文 → LLM 生成结构化总结（一句话摘要、研究问题、方法、发现）。随后支持对已摄入论文进行多轮 RAG 深度问答。
+- **HTML 演示页面**：从论文数据或领域分析生成自包含、样式精美的 HTML 页面。提供三种视觉风格：modern（现代）、academic（学术）、minimal（简约）。无外部 CSS 依赖。
 
 ### 7.1 把 literature agent 配置同步到现有 OpenClaw
 

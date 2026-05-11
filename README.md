@@ -38,24 +38,48 @@ If you want a persistent local backend config, start with:
 Copy-Item .env.example .env -Force
 ```
 
-Variables break down like this:
+All environment variables with their defaults and allowed values:
 
-| Variable                                             | Required for minimal local backend | Required for full backend                   | Purpose                                                                        |
-| ---------------------------------------------------- | ---------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------ |
-| `REPOSITORY_BACKEND`                               | Yes: use `memory`                | Yes: use `postgres`                       | Selects in-memory vs PostgreSQL storage                                        |
-| `CELERY_TASK_ALWAYS_EAGER`                         | Yes: set `true`                  | Yes: set `false`                          | Inline tasks for minimal mode; Redis/Celery for full mode                      |
-| `DATABASE_URL`                                     | No                                 | Yes when `REPOSITORY_BACKEND=postgres`    | PostgreSQL connection string                                                   |
-| `REDIS_URL`                                        | No                                 | Yes when `CELERY_TASK_ALWAYS_EAGER=false` | Redis broker/result backend                                                    |
-| `GROBID_URL`                                       | No                                 | Only if you need structured PDF parsing     | GROBID service URL                                                             |
-| `APP_ENABLE_DEMO_SOURCE`                           | No                                 | No                                          | Enables the built-in `demo` search source                                    |
-| `DEFAULT_SOURCES`                                  | No                                 | No                                          | Default search sources; current default is `openalex,semantic_scholar,arxiv` |
-| `SEMANTIC_SCHOLAR_API_KEY`                         | No                                 | No                                          | Improves Semantic Scholar access stability/quota                               |
-| `NCBI_API_KEY`                                     | No                                 | No                                          | Helps when you explicitly use `pubmed`                                       |
-| `CROSSREF_MAILTO`                                  | No                                 | No                                          | Recommended polite identifier for Crossref                                     |
-| `UNPAYWALL_EMAIL`                                  | No                                 | No                                          | Needed for Unpaywall OA PDF resolution                                         |
-| `EMBEDDING_PROVIDER` and `EMBEDDING_*`           | No                                 | No                                          | Only needed for real embeddings                                                |
-| `LLM_API_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | No                                 | No                                          | Only needed for LLM-backed summaries                                           |
-| `ZOTERO_*`                                         | No                                 | No                                          | Only needed for Zotero flows                                                   |
+| Variable | Type | Default | Allowed / Format | Purpose |
+|---|---|---|---|---|
+| **Core infrastructure** ||||
+| `REPOSITORY_BACKEND` | enum | `memory` | `memory` \| `postgres` | In-memory (no DB needed) vs PostgreSQL (requires `pgvector`) |
+| `APP_ENABLE_DEMO_SOURCE` | bool | `false` | `true` \| `1` \| `yes` \| `on` | Enables the built-in demo search source for offline testing |
+| `DEFAULT_SOURCES` | csv list | `openalex,semantic_scholar,arxiv` | any subset of available sources | Default search sources used when none specified in request |
+| `CELERY_TASK_ALWAYS_EAGER` | bool | `false` | `true` \| `1` \| `yes` \| `on` | `true` = run tasks inline (no Redis needed). `false` = use Celery workers |
+| **Database** ||||
+| `DATABASE_URL` | string | — | `postgresql://user:pass@host:5432/db` | Required when `REPOSITORY_BACKEND=postgres` |
+| `DATABASE_SCHEMA` | string | `public` | PostgreSQL schema name | Schema where tables and extensions are created |
+| **Redis / Celery** ||||
+| `REDIS_URL` | string | — | `redis://host:6379/0` | Required when `CELERY_TASK_ALWAYS_EAGER=false` |
+| **GROBID (structured PDF parsing)** ||||
+| `GROBID_URL` | string | — | `http://host:8070` | GROBID service URL. Required only for structured PDF full-text extraction |
+| `GROBID_TIMEOUT_SECONDS` | float | `60` | positive number | Timeout for GROBID PDF processing requests |
+| **Search API keys (all optional)** ||||
+| `SEMANTIC_SCHOLAR_API_KEY` | string | — | API key string | Semantic Scholar API key for higher rate limits |
+| `NCBI_API_KEY` | string | — | API key string | NCBI E-utilities key for PubMed access |
+| `CROSSREF_MAILTO` | string | — | email address | Polite identifier for Crossref API |
+| `UNPAYWALL_EMAIL` | string | — | email address | Required for Unpaywall OA PDF resolution |
+| **Embeddings** ||||
+| `EMBEDDING_PROVIDER` | string | `deterministic` | `deterministic` (built-in) or provider name | Embedding backend. `deterministic` = no external API needed |
+| `EMBEDDING_DIMENSIONS` | int | `24` | ≥ 4 | Vector dimensions. Set to 24 for deterministic provider |
+| `EMBEDDING_API_BASE_URL` | string | — | `https://api.example.com/v1` | Embedding API endpoint (only for non-deterministic providers) |
+| `EMBEDDING_API_KEY` | string | — | API key string | Key for embedding API provider |
+| `EMBEDDING_MODEL` | string | — | model ID string | Embedding model name (e.g. `text-embedding-3-small`) |
+| **LLM (summarization + HTML generation)** ||||
+| `SUMMARY_PROVIDER` | enum | `auto` | `auto` \| `heuristic` \| `llm` | `auto` = try LLM, fall back to heuristic. `heuristic` = rule-based only. `llm` = require LLM |
+| `LLM_API_BASE_URL` | string | — | `https://api.openai.com/v1` | OpenAI-compatible API endpoint |
+| `LLM_API_KEY` | string | — | API key string | Key for LLM API provider |
+| `LLM_MODEL` | string | — | model ID (e.g. `gpt-4o`) | LLM model to use for summaries and HTML generation |
+| `LLM_TIMEOUT_SECONDS` | float | `45` | positive number | Timeout for LLM API calls |
+| `RAG_CONTEXT_LIMIT` | int | `6` | ≥ 1 | Max chunks returned per RAG query |
+| **Zotero sync** ||||
+| `ZOTERO_API_KEY` | string | — | Zotero API key | Required for Zotero integration |
+| `ZOTERO_LIBRARY_ID` | string | — | numeric ID | Zotero user or group library ID |
+| `ZOTERO_LIBRARY_TYPE` | enum | `users` | `users` \| `groups` | Library type for Zotero API |
+| **Other** ||||
+| `APP_NAME` | string | `Literature Research Backend` | any string | Application name shown in API docs |
+| `REQUEST_TIMEOUT_SECONDS` | float | `15` | positive number | Timeout for external API calls (CrossRef, Semantic Scholar, etc.) |
 
 ### Local OpenClaw requirements
 
