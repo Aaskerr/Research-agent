@@ -67,3 +67,35 @@ class StructuredLLMClient:
         else:
             text = str(content)
         return json.loads(text)
+
+    def complete_text(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+    ) -> str:
+        """Generate raw text output (no JSON schema)."""
+        if not self.enabled:
+            raise RuntimeError("LLM structured output is not configured")
+
+        headers = {"content-type": "application/json; charset=utf-8"}
+        if self.api_key:
+            headers["authorization"] = f"Bearer {self.api_key}"
+
+        payload = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+
+        with httpx.Client(timeout=self.timeout_seconds) as client:
+            response = client.post(
+                f"{self.base_url}/chat/completions",
+                headers=headers,
+                json=payload,
+            )
+            response.raise_for_status()
+            data = response.json()
+
+        return data["choices"][0]["message"]["content"]

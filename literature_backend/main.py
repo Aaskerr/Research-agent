@@ -9,9 +9,11 @@ from literature_backend.api.routes_export import router as export_router
 from literature_backend.api.routes_fulltext import router as fulltext_router
 from literature_backend.api.routes_papers import router as papers_router
 from literature_backend.api.routes_plan import router as plan_router
+from literature_backend.api.routes_presentation import router as presentation_router
 from literature_backend.api.routes_projects import router as projects_router
 from literature_backend.api.routes_rag import router as rag_router
 from literature_backend.api.routes_search import router as search_router
+from literature_backend.api.routes_summarize import router as summarize_router
 from literature_backend.api.routes_synthesis import router as synthesis_router
 from literature_backend.api.routes_tracking import router as tracking_router
 from literature_backend.api.routes_upload import router as upload_router
@@ -26,7 +28,9 @@ app = FastAPI(
 
 app.include_router(downloads_router)
 app.include_router(search_router)
+app.include_router(summarize_router)
 app.include_router(plan_router)
+app.include_router(presentation_router)
 app.include_router(enrich_router)
 app.include_router(papers_router)
 app.include_router(synthesis_router)

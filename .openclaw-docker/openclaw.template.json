@@ -68,7 +68,9 @@
           "allowAgents": [
             "literature-searcher",
             "literature-reader",
-            "literature-writer"
+            "literature-writer",
+            "literature-analyst",
+            "literature-presenter"
           ]
         },
         "tools": {
@@ -141,6 +143,54 @@
           "allow": [
             "literature_cluster_papers",
             "literature_export",
+            "literature_save_download",
+            "session_status",
+            "read",
+            "edit",
+            "write"
+          ],
+          "deny": [
+            "exec",
+            "process",
+            "browser",
+            "apply_patch",
+            "web_search",
+            "web_fetch"
+          ]
+        }
+      },
+      {
+        "id": "literature-analyst",
+        "name": "Literature Analyst",
+        "skills": ["literature-analyst"],
+        "tools": {
+          "allow": [
+            "literature_upload_pdf",
+            "literature_summarize_paper",
+            "literature_rag_query",
+            "session_status",
+            "read",
+            "edit",
+            "write"
+          ],
+          "deny": [
+            "exec",
+            "process",
+            "browser",
+            "apply_patch",
+            "web_search",
+            "web_fetch"
+          ]
+        }
+      },
+      {
+        "id": "literature-presenter",
+        "name": "Literature Presenter",
+        "skills": ["literature-presenter"],
+        "tools": {
+          "allow": [
+            "literature_generate_html",
+            "literature_cluster_papers",
             "literature_save_download",
             "session_status",
             "read",

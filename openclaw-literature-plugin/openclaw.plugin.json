@@ -14,7 +14,9 @@
       "literature_ingest_pdf",
       "literature_ingest_fulltext",
       "literature_rag_query",
+      "literature_summarize_paper",
       "literature_upload_pdf",
+      "literature_generate_html",
       "literature_export",
       "literature_get_papers",
       "literature_save_download"

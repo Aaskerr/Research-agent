@@ -158,6 +158,21 @@ export default definePluginEntry({
     });
 
     api.registerTool({
+      name: "literature_summarize_paper",
+      label: "Summarize Paper",
+      description: "Generate a structured summary for previously uploaded or ingested papers. Returns one-sentence summary, research problem, method, findings, and limitations per paper. Use after literature_upload_pdf.",
+      parameters: Type.Object({
+        paper_ids: Type.Array(Type.String()),
+        summary_level: Type.Optional(Type.Union([Type.Literal("brief"), Type.Literal("detailed")])),
+        prefer_llm: Type.Optional(Type.Boolean())
+      }),
+      async execute(_id, params) {
+        const data = await post(backendUrl, "/v1/papers/summarize", params);
+        return toolResult(data);
+      }
+    });
+
+    api.registerTool({
       name: "literature_upload_pdf",
       label: "Literature Upload PDF",
       description: "Process a user-uploaded PDF. Downloads the PDF from the given URL, parses full text, chunks, embeds, and stores for RAG. Returns a paper_id for subsequent literature_rag_query calls. Use this when a user uploads a PDF file (e.g. attach in chat).",
@@ -189,6 +204,27 @@ export default definePluginEntry({
           throw new Error(`Upload backend failed: ${result.status} ${await result.text()}`);
         }
         const data = await result.json();
+        return toolResult(data);
+      }
+    });
+
+    api.registerTool({
+      name: "literature_generate_html",
+      label: "Generate HTML Presentation",
+      description: "Generate a beautiful, self-contained HTML presentation page from paper data. Choose style (modern/academic/minimal). The HTML uses inline CSS and is ready to open in any browser.",
+      parameters: Type.Object({
+        paper_ids: Type.Optional(Type.Array(Type.String())),
+        run_id: Type.Optional(Type.String()),
+        title: Type.String(),
+        description: Type.Optional(Type.String()),
+        style: Type.Optional(Type.Union([
+          Type.Literal("modern"), Type.Literal("academic"), Type.Literal("minimal")
+        ])),
+        sections: Type.Optional(Type.Array(Type.String())),
+        language: Type.Optional(Type.String())
+      }),
+      async execute(_id, params) {
+        const data = await post(backendUrl, "/v1/presentations/generate", params);
         return toolResult(data);
       }
     });

@@ -22,6 +22,7 @@ from literature_backend.services.exporter import ExportService
 from literature_backend.services.fulltext import FullTextService
 from literature_backend.services.llm import StructuredLLMClient
 from literature_backend.services.planner import PlanningService
+from literature_backend.services.presentation import PresentationService
 from literature_backend.services.projects import ProjectService
 from literature_backend.services.query_planner import QueryPlanner
 from literature_backend.services.rag import RagService
@@ -128,6 +129,15 @@ def get_export_service() -> ExportService:
     return ExportService(
         repository=get_repository(),
         synthesis_service=get_synthesis_service(),
+        download_service=get_downloads_service(),
+    )
+
+
+@lru_cache
+def get_presentation_service() -> PresentationService:
+    return PresentationService(
+        repository=get_repository(),
+        llm_client=get_structured_llm_client(),
         download_service=get_downloads_service(),
     )
 
