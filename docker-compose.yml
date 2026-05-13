@@ -66,7 +66,7 @@ services:
       SUMMARY_PROVIDER: "heuristic"
       EMBEDDING_PROVIDER: "openai_compatible"
       EMBEDDING_DIMENSIONS: 768
-      EMBEDDING_API_BASE_URL: "http://172.27.0.1:11434/v1"
+      EMBEDDING_API_BASE_URL: "http://ollama-backend:11434/v1"
       EMBEDDING_API_KEY: "ollama"
       EMBEDDING_MODEL: "nomic-embed-text"
       DEFAULT_SOURCES: "openalex,semantic_scholar,arxiv"
@@ -79,6 +79,7 @@ services:
       ZOTERO_API_KEY: ""
       ZOTERO_LIBRARY_ID: ""
       ZOTERO_LIBRARY_TYPE: "users"
+      MAX_UPLOAD_SIZE_MB: "150"
     volumes:
       - .:/app
       - backend-uv-cache:/tmp/.uv-cache

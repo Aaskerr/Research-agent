@@ -82,6 +82,7 @@ Copy-Item .env.example .env -Force
 | **其他** ||||
 | `APP_NAME` | 字符串 | `Literature Research Backend` | 任意字符串 | API 文档中显示的应用名称 |
 | `REQUEST_TIMEOUT_SECONDS` | 浮点数 | `15` | 正数 | 外部 API 调用超时时间（CrossRef、Semantic Scholar 等） |
+| `MAX_UPLOAD_SIZE_MB` | 整数 | `5` | >= 1 | PDF 上传最大文件大小（MB） |
 
 ### 本机 OpenClaw 的必备条件
 

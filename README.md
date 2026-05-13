@@ -80,6 +80,7 @@ All environment variables with their defaults and allowed values:
 | **Other** ||||
 | `APP_NAME` | string | `Literature Research Backend` | any string | Application name shown in API docs |
 | `REQUEST_TIMEOUT_SECONDS` | float | `15` | positive number | Timeout for external API calls (CrossRef, Semantic Scholar, etc.) |
+| `MAX_UPLOAD_SIZE_MB` | int | `5` | >= 1 | Maximum PDF upload size in megabytes |
 
 ### Local OpenClaw requirements
 

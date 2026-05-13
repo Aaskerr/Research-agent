@@ -57,6 +57,7 @@ class Settings:
     zotero_api_key: str | None = os.getenv("ZOTERO_API_KEY") or None
     zotero_library_id: str | None = os.getenv("ZOTERO_LIBRARY_ID") or None
     zotero_library_type: str = os.getenv("ZOTERO_LIBRARY_TYPE", "users").strip().lower()
+    max_upload_size_mb: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "5"))
 
     def __post_init__(self) -> None:
         if self.default_sources is None:
@@ -73,6 +74,8 @@ class Settings:
             object.__setattr__(self, "summary_provider", "auto")
         if self.zotero_library_type not in {"users", "groups"}:
             object.__setattr__(self, "zotero_library_type", "users")
+        if self.max_upload_size_mb < 1:
+            object.__setattr__(self, "max_upload_size_mb", 5)
 
 
 settings = Settings()
